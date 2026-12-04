@@ -25,6 +25,9 @@ NAME = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 MAX_NAME = 50
 REQUIRED_CHECKS = ["lint", "unit", "acceptance", "security", "ui-review"]
 LABEL = ("ui-approved", "0E8A16", "UI screenshots reviewed against their mocks")
+# GitHub's answer when rulesets aren't available (a private repo on GitHub Free).
+# Users see "GitHub Pro", organizations "GitHub Team".
+NO_RULESETS = "Upgrade to GitHub"
 ROOT = Path(__file__).resolve().parents[1]
 
 # Files that hold the placeholder name, and how to rewrite each one.
@@ -88,12 +91,17 @@ def rename(root: Path, name: str, dry_run: bool = False) -> list[str]:
             edits.append((path, replacement + text[len(old) :]))
 
     old_dir, new_dir = root / "src" / PLACEHOLDER, root / "src" / package
-    code_dir = old_dir if old_dir.is_dir() else new_dir
-    word_files = [root / "tests/unit/test_cli.py", root / "evals/_example/check.sh"]
-    for path in [*word_files, *sorted(code_dir.glob("*.py"))]:
-        if path.exists():
-            text = path.read_text()
-            edits.append((path, WORD.sub(package, text)))
+    # Word rewrites run once, while src/app still exists: on a re-run the repo
+    # may already hold code where "app" means something else.
+    if old_dir.is_dir():
+        word_files = [
+            *sorted((root / "tests/unit").rglob("*.py")),
+            root / "evals/_example/check.sh",
+            *sorted(old_dir.rglob("*.py")),
+        ]
+        for path in word_files:
+            if path.exists():
+                edits.append((path, WORD.sub(package, path.read_text())))
 
     changed = [str(p.relative_to(root)) for p, new in edits if p.read_text() != new]
     readme = root / "README.md"
@@ -172,8 +180,13 @@ def set_codeowners(root: Path, owner: str, dry_run: bool = False) -> bool:
 def apply_github(repo: dict[str, Any], runner: Runner = run, dry_run: bool = False) -> list[str]:
     """Apply repository settings. Return a description of each change."""
     full = repo["nameWithOwner"]
-    rulesets = json.loads(runner(["gh", "api", f"repos/{full}/rulesets"], None) or "[]")
-    existing = next((r["id"] for r in rulesets if r.get("name") == "main"), None)
+    try:
+        rulesets = json.loads(runner(["gh", "api", f"repos/{full}/rulesets"], None) or "[]")
+    except subprocess.CalledProcessError as error:
+        if NO_RULESETS not in (error.stderr or ""):
+            raise
+        rulesets = None
+    existing = next((r["id"] for r in rulesets or [] if r.get("name") == "main"), None)
     body = json.dumps(ruleset_body())
     name, color, description = LABEL
 
@@ -195,13 +208,18 @@ def apply_github(repo: dict[str, Any], runner: Runner = run, dry_run: bool = Fal
             ],
             None,
         ),
-        (
-            "ruleset main: " + ("updated" if existing else "created"),
-            ["gh", "api", "-X", "PUT", f"repos/{full}/rulesets/{existing}", "--input", "-"]
-            if existing
-            else ["gh", "api", "-X", "POST", f"repos/{full}/rulesets", "--input", "-"],
-            body,
-        ),
+    ]
+    if rulesets is not None:
+        steps.append(
+            (
+                "ruleset main: " + ("updated" if existing else "created"),
+                ["gh", "api", "-X", "PUT", f"repos/{full}/rulesets/{existing}", "--input", "-"]
+                if existing
+                else ["gh", "api", "-X", "POST", f"repos/{full}/rulesets", "--input", "-"],
+                body,
+            )
+        )
+    steps += [
         (
             "Dependabot alerts on",
             ["gh", "api", "-X", "PUT", f"repos/{full}/vulnerability-alerts"],
@@ -227,7 +245,13 @@ def apply_github(repo: dict[str, Any], runner: Runner = run, dry_run: bool = Fal
     for _, cmd, stdin in steps:
         if not dry_run:
             runner(cmd, stdin)
-    return [label for label, _, _ in steps]
+    done = [label for label, _, _ in steps]
+    if rulesets is None:
+        done.append(
+            "ruleset main: skipped (private repos on GitHub Free have no rulesets; "
+            "make the repo public or upgrade, then re-run)"
+        )
+    return done
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
