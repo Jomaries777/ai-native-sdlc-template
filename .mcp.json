@@ -3,7 +3,21 @@
     "playwright": {
       "type": "stdio",
       "command": "npx",
-      "args": ["@playwright/mcp@0.0.86"],
+      "args": [
+        "@playwright/mcp@0.0.86"
+      ],
+      "env": {}
+    },
+    "deploy": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--quiet",
+        "--with",
+        "mcp>=2,<3",
+        "tools/deploy_mcp.py"
+      ],
       "env": {}
     }
   }

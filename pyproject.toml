@@ -25,6 +25,8 @@ select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF"]
 # Tests may assert and run subprocesses; scripts and hooks shell out on purpose.
 "tests/**" = ["S101", "S603", "S607"]
 "scripts/**" = ["S603", "S607"]
+"tools/**" = ["S603", "S607"]
+"evals/**" = ["S101", "S603", "S607"]
 ".claude/hooks/**" = ["S603", "S607"]
 
 [tool.mypy]

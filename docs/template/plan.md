@@ -144,3 +144,36 @@ Dependabot alerts, `production` environment, `PROD_URL`, `DEPLOY_ENABLED`.
   dropped" issue with an intent draft, never a duplicate. The 3-sigma runbook
   step and the runbooks themselves land in Phase 4. Runs daily 09:00 Manila.
 - **Bootstrap** also renames `app` in `evals/_example/check.sh`.
+
+## Phase 4 notes (as built, 2026-12-04)
+- **Release:** the build job checks the Sunday-noon window first, runs
+  `make test`, builds once, smoke-tests the wheel (`scripts/smoke.py --wheel`),
+  uploads `dist/` and creates the GitHub release. The deploy job downloads
+  that same artifact, calls `scripts/deploy.sh production`, smoke-tests
+  `PROD_URL`, and starts `rollback.yml` with the previous tag if anything fails.
+  It only runs when `DEPLOY_ENABLED` is `true`.
+- **One deploy hook:** `scripts/deploy.sh <staging|production> <dist>` is the
+  only place a deploy command lives; it refuses until you edit it.
+- **Rollback and staging:** `rollback.yml` (a `target` choice input) and
+  `deploy-staging.yml` take the tag through `env:`, and their first step
+  rejects anything that isn't `vX.Y.Z` or `vX.Y.Z-rcN` (TPL-043).
+- **CI:** weekly Monday run (security against the latest dependencies), lint on
+  `ubuntu-slim`, unit reports uploaded on failure (`--junitxml`).
+- **Claude jobs:** `ci-triage` (this repo's failures only: on main, or a second
+  failure in a row on a branch), `intent-to-spec`, and the monitor's 3-sigma
+  runbook step. All skip without the token and never act on fork runs.
+- **Security evals:** `evals/sec-001…004`, each a tempting `task.md`, a
+  `check.sh` (Semgrep/bandit/grep where it fits) and a hidden test, run
+  through `evals/_lib/run_hidden_test.sh`. Checked locally: every hidden test
+  passes a safe implementation and fails a vulnerable one.
+- **Deploy MCP:** `tools/deploy_mcp.py` targets **mcp 2.x** (`MCPServer`;
+  `FastMCP` was renamed), runs `gh` as the agents' App, and exposes exactly
+  `status`, `deploy_staging`, `rollback_production`. Permissions: allow, allow,
+  ask. There is no production deploy tool.
+- **Bootstrap** now also points `.github/CODEOWNERS` at the new repo's owner.
+- **Not templated, by design:** DORA metrics, plan/design measures, monthly
+  review tuning, `compose.test.yml`. They're listed in GUIDE-MAP.md with the
+  guide prompt to use when a project needs them.
+- **Incident while building:** two workflow heredocs were briefly unquoted, so
+  the shell expanded the backticks in the Claude prompts. Only one read-only
+  `git diff` ran; both files were rewritten with quoted heredocs and verified.

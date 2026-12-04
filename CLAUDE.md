@@ -21,6 +21,10 @@
 - Never edit `.env*`, `.github/workflows/` or `uv.lock` by hand; ask the human.
 - Follow `.claude/claude-security-guidance.md`.
 - Before a PR, use the `verifier` subagent; no lane is reviewed by the agent that wrote it.
+- Skim the headings in LESSONS.md before planning.
+- Unfinished work merges behind a flag in `src/<pkg>/flags.toml` (default false); its
+  acceptance tests set `FLAG_<NAME>=true` with monkeypatch. List open flags in NEXT.md.
+- Deploys only through the `deploy` MCP tools; there is no production deploy tool.
 
 ## Parallel lanes
 - Lane worktrees commit as `claude-agent` with a trailer naming the model,

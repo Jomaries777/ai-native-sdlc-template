@@ -9,3 +9,5 @@ Commit as `antigravity-agent` and add a trailer naming the model, e.g.
 `Model: gemini-3-pro via Antigravity`.
 Push with the GitHub App token, never your own login; for `gh` commands use
 `GH_TOKEN=$(uv run -q scripts/agent_token.py) gh ...`.
+Skim the headings in LESSONS.md before planning. Unfinished work goes behind a flag
+in `src/<pkg>/flags.toml` (default false). You never deploy.
