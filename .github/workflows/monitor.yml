@@ -1,0 +1,25 @@
+name: monitor
+on:
+  schedule:
+    - cron: "0 1 * * *"   # daily 09:00 Asia/Manila
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read           # gh run list
+  issues: write           # 2 sigma: open the monitor issue
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+      - run: uv sync --all-groups
+      - id: detect
+        run: uv run python scripts/detect.py
+      # Phase 4 (guide Part 8, Gap 1) adds the 3-sigma runbook step here.

@@ -107,3 +107,27 @@ def test_release_runs_only_on_tags_and_tests_first(root: Path) -> None:
     assert release["on"] == {"push": {"tags": ["v*"]}}
     runs = [s.get("run", "") for s in release["jobs"]["release"]["steps"]]
     assert runs.index("uv sync --all-groups && make test") < runs.index("uv build")
+
+
+@pytest.mark.parametrize("name", ["evals.yml"])
+def test_claude_token_workflows_skip_without_token(root: Path, name: str) -> None:
+    """TPL-021: every Claude-token workflow skips with a notice when the secret is absent."""
+    job = next(iter(load(root / ".github/workflows" / name)["jobs"].values()))
+    assert "secrets.CLAUDE_CODE_OAUTH_TOKEN != ''" in job["env"]["HAS_TOKEN"]
+    notice, *rest = job["steps"]
+    assert notice["if"] == "env.HAS_TOKEN != 'true'"
+    assert all(step["if"] == "env.HAS_TOKEN == 'true'" for step in rest)
+
+
+def test_evals_triggers(root: Path) -> None:
+    evals = load(root / ".github/workflows/evals.yml")
+    assert evals["on"]["schedule"] == [{"cron": "0 1 * * 1"}]
+    assert set(evals["on"]["pull_request"]["paths"]) == {"CLAUDE.md", ".claude/**", "evals/**"}
+
+
+def test_tpl_025_monitor_daily_with_least_privilege(root: Path) -> None:
+    monitor = load(root / ".github/workflows/monitor.yml")
+    assert monitor["on"]["schedule"] == [{"cron": "0 1 * * *"}]
+    assert monitor["permissions"] == {"contents": "read", "actions": "read", "issues": "write"}
+    steps = monitor["jobs"]["detect"]["steps"]
+    assert any(s.get("id") == "detect" and "scripts/detect.py" in s["run"] for s in steps)

@@ -1,0 +1,11 @@
+# Project rules for Antigravity
+
+Follow CLAUDE.md in the repo root: commands, workflow, conventions, known pitfalls.
+Never push to main, force-push, push tags or deploy. Never edit .env, .github/workflows/ or uv.lock.
+Only touch the files listed for your lane in specs/<feature>/tasks.md.
+Follow .claude/claude-security-guidance.md and the spec-policy skill (.agents/skills/spec-policy).
+Write the test first. Run `make test` before every commit.
+Commit as `antigravity-agent` and add a trailer naming the model, e.g.
+`Model: gemini-3-pro via Antigravity`.
+Push with the GitHub App token, never your own login; for `gh` commands use
+`GH_TOKEN=$(uv run -q scripts/agent_token.py) gh ...`.

@@ -1,0 +1,16 @@
+# Weekday monitor (guide Part 5, Weekend 4 Step 2; Part 8 Gap 1).
+# scripts/detect.py compares the newest `recent` CI runs on main with the
+# `window` runs before them, and acts on the highest band it crosses.
+metric: ci_pass_rate_main
+workflow: ci.yml
+branch: main
+window: 30                    # runs in the rolling baseline
+recent: 5                     # newest runs compared against the baseline
+bands:
+  - sigma: 1
+    action: log
+  - sigma: 2
+    action: issue             # opens "Monitor: CI pass rate dropped" with an intent draft
+  - sigma: 3
+    action: runbook
+    runbook: quarantine-flaky # must match runbooks/<name>.md (added in Phase 4)

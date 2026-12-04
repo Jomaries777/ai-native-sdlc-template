@@ -1,0 +1,37 @@
+name: evals
+on:
+  schedule:
+    - cron: "0 1 * * 1"   # Mondays 09:00 Asia/Manila
+  pull_request:
+    paths: ["CLAUDE.md", ".claude/**", "evals/**"]
+  workflow_dispatch:
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      # Empty on fork PRs and until /install-github-app has stored the secret.
+      HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+    steps:
+      - name: Skip until Claude is installed
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::CLAUDE_CODE_OAUTH_TOKEN is not set (fork PR, or /install-github-app not run yet). Skipping evals."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_TOKEN == 'true'
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: env.HAS_TOKEN == 'true'
+        with:
+          enable-cache: true
+      - if: env.HAS_TOKEN == 'true'
+        run: uv sync --all-groups && npm install -g @anthropic-ai/claude-code@2.1.329
+      - if: env.HAS_TOKEN == 'true'
+        run: uv run python scripts/run_evals.py --threshold 0.8
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

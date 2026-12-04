@@ -20,6 +20,14 @@
   the human merges and tags releases.
 - Never edit `.env*`, `.github/workflows/` or `uv.lock` by hand; ask the human.
 - Follow `.claude/claude-security-guidance.md`.
+- Before a PR, use the `verifier` subagent; no lane is reviewed by the agent that wrote it.
+
+## Parallel lanes
+- Lane worktrees commit as `claude-agent` with a trailer naming the model,
+  e.g. `Model: claude-opus-5-5`.
+- In a lane, run `gh` as the agents' GitHub App:
+  `GH_TOKEN=$(uv run -q scripts/agent_token.py) gh pr create ...`.
+- Only touch the files listed for your lane in `specs/<feature>/tasks.md`.
 
 ## Conventions
 - Python 3.12, type hints everywhere (mypy strict), src/ layout, ruff for lint and format.
