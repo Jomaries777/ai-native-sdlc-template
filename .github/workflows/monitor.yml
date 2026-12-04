@@ -28,7 +28,7 @@ jobs:
       - name: Runbook needs Claude
         if: steps.detect.outputs.level == '3' && env.HAS_TOKEN != 'true'
         run: echo "::warning::3 sigma crossed, but CLAUDE_CODE_OAUTH_TOKEN is not set. Follow runbooks/${{ steps.detect.outputs.runbook }}.md by hand."
-      - uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+      - uses: anthropics/claude-code-action@9f8ede8e419ef9c96137a6e6da7e943d25a08412 # v1.0.292
         if: steps.detect.outputs.level == '3' && env.HAS_TOKEN == 'true'
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
