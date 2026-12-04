@@ -3,6 +3,8 @@
 import json
 import re
 import shutil
+import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -12,33 +14,42 @@ from tests.conftest import ROOT, load_script
 
 bootstrap = load_script("scripts/bootstrap.py")
 
-TEMPLATE_FILES = [
-    "pyproject.toml",
-    "CLAUDE.md",
-    "README.md",
-    ".claude/claude-security-guidance.md",
-    "tests/unit/test_cli.py",
-    "evals/_example/check.sh",
-    "src/app/__init__.py",
-    "src/app/__main__.py",
-    "src/app/cli.py",
-]
+# A small stand-in for the template, so these tests still run after the rename.
+PLACEHOLDER_FILES = {
+    "pyproject.toml": (
+        '[project]\nname = "app"\nversion = "0.1.0"\n\n[project.scripts]\napp = "app.cli:main"\n'
+    ),
+    "CLAUDE.md": "# app\n\n## Commands\n",
+    "README.md": "# ai-native-sdlc-template\n",
+    ".claude/claude-security-guidance.md": "# Security guidance for app\n\nRules.\n",
+    "tests/unit/test_cli.py": "from app import __version__\nfrom app.cli import main\n",
+    "tests/unit/test_flags.py": "from app import flags\n",
+    "evals/_example/check.sh": "uv run python -m app --help\n",
+    "src/app/__init__.py": "__version__ = '0.1.0'\n",
+    "src/app/__main__.py": '"""Allow `python -m app`."""\n\nfrom .cli import main\n',
+    "src/app/cli.py": 'PROG = "app"\n',
+    "src/app/flags.py": '"""Flags for app."""\n',
+}
+FORBIDDEN = "gh: Upgrade to GitHub Pro or make this repository public to enable this feature."
 
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    for relative in TEMPLATE_FILES:
+    for relative, text in PLACEHOLDER_FILES.items():
         target = tmp_path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / relative, target)
+        target.write_text(text)
     return tmp_path
 
 
 class FakeGitHub:
     """Records gh calls and answers the read-only ones."""
 
-    def __init__(self, visibility: str = "PUBLIC", is_template: bool = False) -> None:
+    def __init__(
+        self, visibility: str = "PUBLIC", is_template: bool = False, rulesets_error: str = ""
+    ) -> None:
         self.calls: list[list[str]] = []
+        self.rulesets_error = rulesets_error
         self.rulesets: list[dict[str, object]] = []
         self.repo = {
             "nameWithOwner": "me/demo",
@@ -52,6 +63,8 @@ class FakeGitHub:
         if cmd[:3] == ["gh", "repo", "view"]:
             return json.dumps(self.repo)
         if cmd == ["gh", "api", "repos/me/demo/rulesets"]:
+            if self.rulesets_error:
+                raise subprocess.CalledProcessError(1, cmd, stderr=self.rulesets_error)
             return json.dumps(self.rulesets)
         if "POST" in cmd:
             assert stdin is not None
@@ -120,10 +133,57 @@ def test_tpl_001_rename_replaces_placeholder(project: Path) -> None:
     assert (project / "README.md").read_text().startswith("# budget-cli\n")
 
     word = re.compile(r"\bapp\b")
-    renamed = [project / "tests/unit/test_cli.py", project / "evals/_example/check.sh"]
+    renamed = [*(project / "tests/unit").glob("*.py"), project / "evals/_example/check.sh"]
     for path in [*renamed, *(project / "src").rglob("*.py")]:
         assert not word.search(path.read_text()), path
     assert not re.search(r'^(name = "app"|app = )', pyproject, re.M)
+
+
+@pytest.mark.skipif(not (ROOT / "src/app").is_dir(), reason="this repo is already renamed")
+def test_tpl_001_renamed_copy_passes_lint_and_template_tests(tmp_path: Path) -> None:
+    """TPL-001: a renamed copy of the whole template has no placeholder imports left,
+    passes ruff, and its own tests/template suite still passes."""
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split("\0")
+    for relative in filter(None, tracked):
+        source, target = ROOT / relative, tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if source.is_symlink():
+            target.symlink_to(source.readlink())
+        elif source.is_file():
+            shutil.copy2(source, target)
+
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=tmp_path, check=True)
+    bootstrap.rename(tmp_path, "budget-cli")
+
+    imports = re.compile(r"^\s*(from|import) app\b", re.M)
+    leftovers = [
+        str(p.relative_to(tmp_path))
+        for p in tmp_path.rglob("*.py")
+        if ".specify" not in p.parts and imports.search(p.read_text())
+    ]
+    assert leftovers == []
+
+    def check(*args: str) -> None:
+        result = subprocess.run(
+            [sys.executable, "-m", *args], cwd=tmp_path, capture_output=True, text=True
+        )
+        assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
+
+    check("ruff", "check", ".")
+    check(
+        "pytest",
+        "tests/template",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "-o",
+        "addopts=",
+        "--no-cov",
+        "-k",
+        "not renamed_copy",
+    )
 
 
 def test_tpl_001_rename_is_idempotent(project: Path) -> None:
@@ -172,6 +232,22 @@ def test_private_repo_skips_codeql() -> None:
     gh = FakeGitHub(visibility="PRIVATE")
     assert "CodeQL default setup on" not in bootstrap.apply_github(gh.repo, gh)
     assert not any("code-scanning" in " ".join(c) for c in gh.calls)
+
+
+def test_private_repo_on_free_plan_skips_ruleset() -> None:
+    """GitHub Free has no rulesets on private repos: skip with a reason, keep going."""
+    gh = FakeGitHub(visibility="PRIVATE", rulesets_error=FORBIDDEN)
+    done = bootstrap.apply_github(gh.repo, gh)
+    assert any(item.startswith("ruleset main: skipped") for item in done)
+    assert not any("rulesets" in " ".join(c) and "-X" in c for c in gh.calls)
+    assert "label ui-approved" in done
+    assert "Dependabot alerts on" in done
+
+
+def test_other_ruleset_errors_still_fail() -> None:
+    gh = FakeGitHub(rulesets_error="gh: Not Found (HTTP 404)")
+    with pytest.raises(subprocess.CalledProcessError):
+        bootstrap.apply_github(gh.repo, gh)
 
 
 def test_github_dry_run_only_reads() -> None:

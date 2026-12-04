@@ -177,3 +177,20 @@ Dependabot alerts, `production` environment, `PROD_URL`, `DEPLOY_ENABLED`.
 - **Incident while building:** two workflow heredocs were briefly unquoted, so
   the shell expanded the backticks in the Claude prompts. Only one read-only
   `git diff` ran; both files were rewritten with quoted heredocs and verified.
+
+## End-to-end check notes (2026-12-05)
+Creating a private repo from the template and running the bootstrap found
+four problems, each fixed with a failing test first:
+- **Missed rename:** `rename()` only rewrote `tests/unit/test_cli.py`, so the
+  Phase 4 `test_flags.py` still imported `app` and `make lint` failed. It now
+  rewrites every `tests/unit/*.py`.
+- **Template tests tied to the name:** `test_bootstrap.py` copied `src/app/`
+  from the repo and a smoke test expected the script `app`, so both broke
+  after a rename. The fixture is now a small stand-in project, and the smoke
+  test reads its own `pyproject.toml`.
+- **Private repos on GitHub Free:** the rulesets API answers 403 ("Upgrade to
+  GitHub Pro…"). The bootstrap now skips the ruleset with that reason and
+  applies the rest; any other error still stops it.
+- **New guard:** `test_tpl_001_renamed_copy_passes_lint_and_template_tests`
+  renames a full copy of the template and runs ruff and `tests/template` in
+  it, so a file added later that the rename misses fails CI in the template.

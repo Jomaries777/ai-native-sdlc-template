@@ -22,6 +22,8 @@ runs `make test`, and applies GitHub settings that templates don't copy:
 the `ui-approved` label, a `main` ruleset (PR required; checks `lint`,
 `unit`, `acceptance`, `security`, `ui-review`; no force pushes or deletion),
 Dependabot alerts, and CodeQL default setup if the repo is public.
+On a private repo on GitHub Free, rulesets aren't available, so it skips the
+ruleset and says so; make the repo public or upgrade, then re-run.
 Re-running it is safe. Then commit on a branch and open a PR:
 ```bash
 git switch -c chore/bootstrap

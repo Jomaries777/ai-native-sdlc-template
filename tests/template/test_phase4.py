@@ -259,8 +259,9 @@ def test_smoke_rejects_non_http_urls(url: str) -> None:
         smoke.check_url(url, attempts=1, delay=0, opener=lambda u, t: 200)
 
 
-def test_smoke_finds_console_script() -> None:
-    assert smoke.console_script() == "app"
+def test_smoke_finds_console_script(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project.scripts]\ndemo = "demo.cli:main"\n')
+    assert smoke.console_script(tmp_path) == "demo"
 
 
 def test_smoke_main_reports_failure(monkeypatch: pytest.MonkeyPatch) -> None:
