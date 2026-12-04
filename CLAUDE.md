@@ -1,0 +1,30 @@
+# app
+
+## Commands
+- Test everything: `make test` (lint, unit, acceptance; must pass before you say you are done)
+- One check: `make lint`, `make unit`, `make acceptance`, `make security`
+- Format: `make fmt`
+- Healthy output: ruff "All checks passed!", mypy "Success", pytest all passed with
+  coverage >= 80%, and "All N acceptance criteria have tests."
+
+## Workflow
+- Specs live in `specs/<NNN-feature>/`. Read intent.md, spec.md and plan.md before coding.
+- New ideas start with the `write-intent` skill; specs follow the `spec-policy` skill.
+- Spec Kit skills: `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`,
+  `/speckit-analyze`.
+- Every `AC-NNN` in a spec gets exactly one test in `tests/acceptance/test_ac_NNN_*.py`,
+  marked `@pytest.mark.acceptance`, driving the app from outside.
+- If the code diverges from plan.md, update plan.md in the same commit.
+- Bug fixes: write a failing test first; never edit that test to make it pass.
+- Never push to main, force-push, push tags or deploy. Push a feature branch and open a PR;
+  the human merges and tags releases.
+- Never edit `.env*`, `.github/workflows/` or `uv.lock` by hand; ask the human.
+- Follow `.claude/claude-security-guidance.md`.
+
+## Conventions
+- Python 3.12, type hints everywhere (mypy strict), src/ layout, ruff for lint and format.
+- Standard library first; add a dependency only with a stated reason in plan.md.
+- `tests/template/` checks the template's own guardrails; keep them passing.
+
+## Known pitfalls
+- (add a line each time Claude repeats a mistake)
