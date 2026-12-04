@@ -18,6 +18,7 @@ TEMPLATE_FILES = [
     "README.md",
     ".claude/claude-security-guidance.md",
     "tests/unit/test_cli.py",
+    "evals/_example/check.sh",
     "src/app/__init__.py",
     "src/app/__main__.py",
     "src/app/cli.py",
@@ -119,7 +120,8 @@ def test_tpl_001_rename_replaces_placeholder(project: Path) -> None:
     assert (project / "README.md").read_text().startswith("# budget-cli\n")
 
     word = re.compile(r"\bapp\b")
-    for path in [project / "tests/unit/test_cli.py", *(project / "src").rglob("*.py")]:
+    renamed = [project / "tests/unit/test_cli.py", project / "evals/_example/check.sh"]
+    for path in [*renamed, *(project / "src").rglob("*.py")]:
         assert not word.search(path.read_text()), path
     assert not re.search(r'^(name = "app"|app = )', pyproject, re.M)
 

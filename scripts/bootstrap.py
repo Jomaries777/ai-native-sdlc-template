@@ -89,7 +89,8 @@ def rename(root: Path, name: str, dry_run: bool = False) -> list[str]:
 
     old_dir, new_dir = root / "src" / PLACEHOLDER, root / "src" / package
     code_dir = old_dir if old_dir.is_dir() else new_dir
-    for path in [root / "tests/unit/test_cli.py", *sorted(code_dir.glob("*.py"))]:
+    word_files = [root / "tests/unit/test_cli.py", root / "evals/_example/check.sh"]
+    for path in [*word_files, *sorted(code_dir.glob("*.py"))]:
         if path.exists():
             text = path.read_text()
             edits.append((path, WORD.sub(package, text)))

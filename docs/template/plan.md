@@ -124,3 +124,23 @@ Dependabot alerts, `production` environment, `PROD_URL`, `DEPLOY_ENABLED`.
   per-build permission; `guard.py` itself is unchanged.
 - **TPL-001 scope:** SETUP.md and docs/ still mention `app` as the
   placeholder name on purpose; the rename covers code, config and titles.
+
+## Phase 3 notes (as built, 2026-12-04)
+- **Agent rules:** `.agent/rules/project.md` (Antigravity) and `AGENTS.md`
+  (Junie) point at CLAUDE.md, the security guidance and `spec-policy`, and
+  carry the identity rules: commit as `<tool>-agent`, add a `Model:` trailer,
+  run `gh` with the App token. CLAUDE.md gained a short "Parallel lanes" section.
+- **`scripts/agent_token.py`** reads the project name from pyproject.toml, so
+  the bootstrap rename needs no change there; `AGENT_CONFIG` overrides the path.
+  It imports `jwt`/`httpx` only when fetching, so the tests need neither.
+- **Evals:** `scripts/run_evals.py` (Python instead of the guide's
+  `run_evals.sh`, so it can be tested with a fake runner). It defaults to
+  `--base HEAD`, so a PR that changes CLAUDE.md is evaluated with that change.
+  `evals/_example/` shows the shape and is skipped; with zero evals the run
+  passes. `evals.yml` pins Claude Code 2.1.329 and skips without the token.
+- **Monitor:** `scripts/detect.py` compares the newest 5 CI runs on main with
+  the 30 before them (Laplace-smoothed baseline, z score) and applies
+  `bands.yaml`. At 2 sigma or more it opens one "Monitor: CI pass rate
+  dropped" issue with an intent draft, never a duplicate. The 3-sigma runbook
+  step and the runbooks themselves land in Phase 4. Runs daily 09:00 Manila.
+- **Bootstrap** also renames `app` in `evals/_example/check.sh`.
