@@ -78,3 +78,32 @@ def test_tpl_051_acceptance_uploads_screenshots(root: Path) -> None:
     assert upload["with"]["retention-days"] == 7
     assert "hashFiles('screenshots/*.png')" in upload["if"]
     assert any("playwright install --with-deps chromium" in s.get("run", "") for s in steps)
+
+
+def test_tpl_021_claude_review_skips_without_token(root: Path) -> None:
+    """TPL-021: no token (or a fork PR) -> a notice, not a failure."""
+    review = load(root / ".github/workflows/claude-review.yml")
+    job = review["jobs"]["review"]
+    assert job["if"] == "github.event.pull_request.draft == false"
+    assert "secrets.CLAUDE_CODE_OAUTH_TOKEN != ''" in job["env"]["HAS_TOKEN"]
+    notice, *rest = job["steps"]
+    assert notice["if"] == "env.HAS_TOKEN != 'true'"
+    assert all(step["if"] == "env.HAS_TOKEN == 'true'" for step in rest)
+
+
+def test_tpl_045_claude_review_never_runs_on_forks(root: Path) -> None:
+    """TPL-045 [abuse]: the action itself refuses fork PRs and may only comment."""
+    review = load(root / ".github/workflows/claude-review.yml")
+    action = next(
+        s for s in review["jobs"]["review"]["steps"] if "claude-code-action" in s.get("uses", "")
+    )
+    assert action["with"]["allow_fork_prs"] == "false"
+    assert "Bash(gh pr comment:*)" in action["with"]["claude_args"]
+    assert "git push" not in action["with"]["claude_args"]
+
+
+def test_release_runs_only_on_tags_and_tests_first(root: Path) -> None:
+    release = load(root / ".github/workflows/release.yml")
+    assert release["on"] == {"push": {"tags": ["v*"]}}
+    runs = [s.get("run", "") for s in release["jobs"]["release"]["steps"]]
+    assert runs.index("uv sync --all-groups && make test") < runs.index("uv build")
