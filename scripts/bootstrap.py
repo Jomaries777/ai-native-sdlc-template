@@ -26,7 +26,8 @@ MAX_NAME = 50
 REQUIRED_CHECKS = ["lint", "unit", "acceptance", "security", "ui-review"]
 LABEL = ("ui-approved", "0E8A16", "UI screenshots reviewed against their mocks")
 # GitHub's answer when rulesets aren't available (a private repo on GitHub Free).
-NO_RULESETS = "Upgrade to GitHub Pro or make this repository public"
+# Users see "GitHub Pro", organizations "GitHub Team".
+NO_RULESETS = "Upgrade to GitHub"
 ROOT = Path(__file__).resolve().parents[1]
 
 # Files that hold the placeholder name, and how to rewrite each one.
@@ -90,12 +91,17 @@ def rename(root: Path, name: str, dry_run: bool = False) -> list[str]:
             edits.append((path, replacement + text[len(old) :]))
 
     old_dir, new_dir = root / "src" / PLACEHOLDER, root / "src" / package
-    code_dir = old_dir if old_dir.is_dir() else new_dir
-    word_files = [*sorted((root / "tests/unit").glob("*.py")), root / "evals/_example/check.sh"]
-    for path in [*word_files, *sorted(code_dir.glob("*.py"))]:
-        if path.exists():
-            text = path.read_text()
-            edits.append((path, WORD.sub(package, text)))
+    # Word rewrites run once, while src/app still exists: on a re-run the repo
+    # may already hold code where "app" means something else.
+    if old_dir.is_dir():
+        word_files = [
+            *sorted((root / "tests/unit").rglob("*.py")),
+            root / "evals/_example/check.sh",
+            *sorted(old_dir.rglob("*.py")),
+        ]
+        for path in word_files:
+            if path.exists():
+                edits.append((path, WORD.sub(package, path.read_text())))
 
     changed = [str(p.relative_to(root)) for p, new in edits if p.read_text() != new]
     readme = root / "README.md"

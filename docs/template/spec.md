@@ -39,6 +39,9 @@ Intent: [intent.md](intent.md)
   it creates the `ui-approved` label and a `main` ruleset (PR required,
   required checks `lint, unit, acceptance, security, ui-review`, block force
   push, restrict deletion), and re-running it changes nothing (idempotent).
+  Where GitHub has no rulesets for the repo (a private repo on GitHub Free),
+  it skips the ruleset, says why, and applies the rest. Re-running it never
+  rewrites code written after the first run.
 - **TPL-005** Given a bootstrapped repo, then `SETUP.md` lists, in order, every
   manual step: `CLAUDE_CODE_OAUTH_TOKEN` via `/install-github-app`, GitHub
   App + `agent.json`, `SEMGREP_APP_TOKEN`, Aikido, Dependabot alerts,

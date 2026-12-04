@@ -180,7 +180,7 @@ Dependabot alerts, `production` environment, `PROD_URL`, `DEPLOY_ENABLED`.
 
 ## End-to-end check notes (2026-12-05)
 Creating a private repo from the template and running the bootstrap found
-four problems, each fixed with a failing test first:
+three problems, each fixed with a failing test first, plus a new guard:
 - **Missed rename:** `rename()` only rewrote `tests/unit/test_cli.py`, so the
   Phase 4 `test_flags.py` still imported `app` and `make lint` failed. It now
   rewrites every `tests/unit/*.py`.
@@ -189,8 +189,15 @@ four problems, each fixed with a failing test first:
   after a rename. The fixture is now a small stand-in project, and the smoke
   test reads its own `pyproject.toml`.
 - **Private repos on GitHub Free:** the rulesets API answers 403 ("Upgrade to
-  GitHub Pro…"). The bootstrap now skips the ruleset with that reason and
+  GitHub Pro…"; organizations get "GitHub Team"). The bootstrap now skips the ruleset with that reason and
   applies the rest; any other error still stops it.
 - **New guard:** `test_tpl_001_renamed_copy_passes_lint_and_template_tests`
   renames a full copy of the template and runs ruff and `tests/template` in
   it, so a file added later that the rename misses fails CI in the template.
+- **Review follow-ups (verifier):** the word rewrite of "app" now runs only on
+  the first run (while `src/app` exists), because SETUP.md tells private-repo
+  users to re-run after going public, when the repo holds real code. It also
+  reaches nested `tests/unit/**` files. The guard's inner runs have a timeout.
+- **Known, not fixed:** `cli.py`'s `prog` becomes `budget_cli` while the
+  console script is `budget-cli`; the guard copies only `git ls-files`, so a
+  new file must be added to git before it counts.

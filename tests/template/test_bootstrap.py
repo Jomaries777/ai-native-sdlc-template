@@ -30,7 +30,9 @@ PLACEHOLDER_FILES = {
     "src/app/cli.py": 'PROG = "app"\n',
     "src/app/flags.py": '"""Flags for app."""\n',
 }
-FORBIDDEN = "gh: Upgrade to GitHub Pro or make this repository public to enable this feature."
+FORBIDDEN = (
+    "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)"
+)
 
 
 @pytest.fixture
@@ -167,7 +169,11 @@ def test_tpl_001_renamed_copy_passes_lint_and_template_tests(tmp_path: Path) -> 
 
     def check(*args: str) -> None:
         result = subprocess.run(
-            [sys.executable, "-m", *args], cwd=tmp_path, capture_output=True, text=True
+            [sys.executable, "-m", *args],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=300,
         )
         assert result.returncode == 0, result.stdout[-3000:] + result.stderr[-3000:]
 
@@ -191,6 +197,38 @@ def test_tpl_001_rename_is_idempotent(project: Path) -> None:
     snapshot = {p: p.read_bytes() for p in project.rglob("*") if p.is_file()}
     assert bootstrap.rename(project, "budget-cli") == []
     assert {p: p.read_bytes() for p in project.rglob("*") if p.is_file()} == snapshot
+
+
+def test_rerun_after_rename_leaves_user_code_alone(project: Path) -> None:
+    """Re-running (SETUP.md says to, after making a repo public) must not touch the
+    word "app" in code written since the first run."""
+    bootstrap.rename(project, "budget-cli")
+    route = 'ROUTE = "/app/login"  # the web app\n'
+    (project / "src/budget_cli/web.py").write_text(route)
+    (project / "tests/unit/test_web.py").write_text(route)
+    assert bootstrap.rename(project, "budget-cli") == []
+    assert (project / "src/budget_cli/web.py").read_text() == route
+    assert (project / "tests/unit/test_web.py").read_text() == route
+
+
+def test_rename_reaches_nested_unit_tests(project: Path) -> None:
+    nested = project / "tests/unit/sub/test_x.py"
+    nested.parent.mkdir()
+    nested.write_text('runpy.run_module("app")\n')
+    bootstrap.rename(project, "budget-cli")
+    assert nested.read_text() == 'runpy.run_module("budget_cli")\n'
+
+
+def test_org_private_repo_skips_ruleset_too() -> None:
+    message = "gh: Upgrade to GitHub Team or make this repository public. (HTTP 403)"
+    gh = FakeGitHub(visibility="PRIVATE", rulesets_error=message)
+    assert any(i.startswith("ruleset main: skipped") for i in bootstrap.apply_github(gh.repo, gh))
+
+
+def test_dry_run_with_ruleset_skip_only_reads() -> None:
+    gh = FakeGitHub(visibility="PRIVATE", rulesets_error=FORBIDDEN)
+    bootstrap.apply_github(gh.repo, gh, dry_run=True)
+    assert gh.writes() == []
 
 
 def test_rename_dry_run_changes_nothing(project: Path) -> None:
