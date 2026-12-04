@@ -1,0 +1,3 @@
+# False positive: tool names in a sentence of intent.md, not a key.
+e24d3a33bd3aff420a75c62e8804111bb3fba32a:docs/template/intent.md:generic-api-key:46
+docs/template/intent.md:generic-api-key:46

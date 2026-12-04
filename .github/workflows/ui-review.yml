@@ -1,0 +1,35 @@
+name: ui-review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  ui-review:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.number }}
+      # Change this pattern to wherever your UI code lives.
+      UI_PATHS: '^src/.*/(templates|static|ui|web)/'
+    steps:
+      - name: Skip PRs without UI changes
+        id: ui
+        run: |
+          if gh pr diff "$PR" --repo "$GITHUB_REPOSITORY" --name-only | grep -qE "$UI_PATHS"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No UI changes; nothing to approve."
+          fi
+      - name: New commits need a fresh look
+        if: steps.ui.outputs.changed == 'true' && github.event.action == 'synchronize'
+        run: |
+          gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --remove-label ui-approved || true
+          echo "New commits: re-check the screenshots, then add ui-approved." && exit 1
+      - name: Require the label
+        if: >-
+          steps.ui.outputs.changed == 'true' &&
+          github.event.action != 'synchronize' &&
+          !contains(github.event.pull_request.labels.*.name, 'ui-approved')
+        run: echo "Review the UI screenshots comment, then add the ui-approved label." && exit 1

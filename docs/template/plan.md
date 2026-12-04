@@ -83,3 +83,22 @@ on first push; then delete that throwaway repo (with your OK).
 ## Not automated (stays in SETUP.md for you)
 `/install-github-app`, GitHub App + `.pem`, `SEMGREP_APP_TOKEN`, Aikido,
 Dependabot alerts, `production` environment, `PROD_URL`, `DEPLOY_ENABLED`.
+
+## Phase 1 notes (as built, 2026-12-04)
+- **Spec Kit 1.4.8.dev0** (installed from git main). Commands are now skills
+  named `/speckit-specify`, `/speckit-plan`, ... (hyphen, not the guide's dot).
+  A second integration needs `specify integration install claude --force`.
+- **Tool pins:** actions pinned to commit SHAs now (part of TPL-023 pulled
+  forward): checkout v7.0.1, setup-uv v10.3.3 (newest release at least two
+  weeks old), upload-artifact v7.0.2. Pre-commit: ruff v0.17.6, gitleaks
+  v8.30.0. Playwright MCP pinned to 0.0.86 instead of `@latest`.
+- **Guard is stricter than the guide's sample:** also blocks tag pushes (gate
+  3), any push while on `main`, `gh workflow run`, NotebookEdit on protected
+  paths, and locked tests (Gap 2 pulled forward). It ignores quoted text and
+  heredocs, so a commit message mentioning "deploy" isn't blocked. The guide's
+  bare `--force` / `\bdeploy\b` rules were narrowed for the same reason.
+- **Hooks use `$CLAUDE_PROJECT_DIR`**, so they work from subfolders and worktrees.
+- **Dev dependency added:** `pyyaml`, so `tests/template/` can parse workflows.
+- **Checkout uses `persist-credentials: false`**; the screenshot step gets push
+  access through `gh auth setup-git`, and only for same-repo PRs.
+- **`.gitleaksignore`** holds one false positive (tool names in intent.md).

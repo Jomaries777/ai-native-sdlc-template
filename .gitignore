@@ -4,3 +4,18 @@
 __pycache__/
 .env
 .env.*
+
+# Build, test and scan output
+.req.txt
+coverage.xml
+report.xml
+.coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+screenshots/
+
+# Claude Code: local-only state
+.claude/settings.local.json
+.claude/locked-tests.txt
