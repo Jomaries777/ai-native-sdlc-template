@@ -52,6 +52,20 @@ def test_tpl_015_shared_skills(root: Path, skill: str) -> None:
     assert shared.read_text().startswith(f"---\nname: {skill}\n")
 
 
+def test_guard_hook_skips_when_guard_file_is_missing(root: Path) -> None:
+    """An older checkout without guard.py must not block every tool call."""
+    settings = json.loads((root / ".claude/settings.json").read_text())
+    command = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    assert '[ -f "$g" ] || exit 0' in command
+
+
+def test_tpl_024_review_rules(root: Path) -> None:
+    text = (root / "REVIEW.md").read_text()
+    for heading in ("## Passes", "## Severity", "## Limits"):
+        assert heading in text
+    assert "At most 3 nits" in text
+
+
 def test_security_guidance_present(root: Path) -> None:
     text = (root / ".claude/claude-security-guidance.md").read_text()
     for heading in ("## Threat model", "## Rules", "## Escalate"):

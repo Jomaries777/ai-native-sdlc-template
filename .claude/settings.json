@@ -7,7 +7,10 @@
       {
         "matcher": "Bash|Edit|Write|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"" }
+          {
+            "type": "command",
+            "command": "g=\"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"; [ -f \"$g\" ] || exit 0; python3 \"$g\""
+          }
         ]
       }
     ],

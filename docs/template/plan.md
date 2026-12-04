@@ -102,3 +102,25 @@ Dependabot alerts, `production` environment, `PROD_URL`, `DEPLOY_ENABLED`.
 - **Checkout uses `persist-credentials: false`**; the screenshot step gets push
   access through `gh auth setup-git`, and only for same-repo PRs.
 - **`.gitleaksignore`** holds one false positive (tool names in intent.md).
+
+## Phase 2 notes (as built, 2026-12-04)
+- **Bootstrap** is `scripts/bootstrap.sh` (checks for uv) calling
+  `scripts/bootstrap.py` (stdlib only, testable with a fake `gh`). Flags:
+  `--dry-run`, `--skip-github`, `--force`. It refuses to rename a repo that is
+  itself a template, and refuses names that are Python keywords or stdlib
+  module names, as well as unsafe ones (TPL-044).
+- **Also enables Dependabot alerts**, which the plan had left as a manual step
+  in SETUP.md.
+- **Ran on this template repo** (name `app`, so no rename): the existing
+  `main` ruleset was updated in place to require `lint, unit, acceptance,
+  security, ui-review`; the `ui-approved` label, Dependabot alerts and CodeQL
+  default setup are on. A second run changed nothing.
+- **claude-review** uses claude-code-action v1.0.284 (SHA-pinned) with
+  `allow_fork_prs: "false"` and only `gh pr diff/view/comment`, Read, Grep and
+  Glob tools. It skips with a notice until `CLAUDE_CODE_OAUTH_TOKEN` exists.
+- **Guard hook** now skips when `guard.py` is missing (an older checkout used
+  to block every tool call).
+- **Workflow files** for this build are written through the shell with your
+  per-build permission; `guard.py` itself is unchanged.
+- **TPL-001 scope:** SETUP.md and docs/ still mention `app` as the
+  placeholder name on purpose; the rename covers code, config and titles.
