@@ -42,12 +42,21 @@ Create `<you>-agents` (Contents and Pull requests read/write only), save its
 key to `~/.config/<new-name>/agent.pem` (`chmod 600`) and its IDs to
 `~/.config/<new-name>/agent.json`. Never commit either file.
 
-## 6. Production (guide Parts 3 and 7)
-- Settings → Environments → `production`: add yourself as a required reviewer
-  (available on public repos; on a private repo on GitHub Free, your tag push
-  is the only release gate).
-- Repo variable `PROD_URL` (for the smoke test) and `DEPLOY_ENABLED=true`
-  only once a deploy command exists.
+## 6. Deploys (guide Parts 3, 7 and 8)
+Everything deploy-related is switched off until you finish this step.
+1. Put your real deploy command in `scripts/deploy.sh` (it receives
+   `staging|production` and the folder holding the built wheel).
+2. Settings → Environments: create `production` (add yourself as a required
+   reviewer; available on public repos) and `staging`.
+3. Repo variables: `PROD_URL`, `STAGING_URL` (each serves `/health`), then
+   `DEPLOY_ENABLED=true`.
+4. Rehearse once: tag `v0.0.1`, tag `v0.0.2`, then run `rollback.yml` with
+   `tag=v0.0.1` and check the smoke test passes.
+5. The `deploy` MCP server (`.mcp.json`) uses the GitHub App from step 5:
+   add the Actions (read and write) permission to the App first.
+
+On a private repo on GitHub Free there are no environment protection rules,
+so your tag push is the only release gate.
 
 ## 7. Aikido (optional, guide Part 5)
 Free plan, this repo only, staging URL as the one domain, code/dependency/

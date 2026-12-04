@@ -6,7 +6,7 @@ lint:
 	uv run mypy src
 
 unit:
-	uv run pytest -m "not acceptance" --cov=src --cov-report=xml --cov-report=term --cov-fail-under=80
+	uv run pytest -m "not acceptance" --cov=src --cov-report=xml --cov-report=term --junitxml=report.xml --cov-fail-under=80
 
 acceptance:
 	uv run python scripts/check_ac_coverage.py

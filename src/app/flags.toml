@@ -1,0 +1,5 @@
+# Feature flags (guide Part 7, Step 4). Unfinished work merges switched off.
+# Override at run time with FLAG_<NAME>=true|false. Remove a flag once it has
+# been on in production for two weekends; list open flags in NEXT.md.
+[flags]
+example = false

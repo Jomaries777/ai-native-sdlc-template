@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 1 * * 1"   # Mondays 09:00 Asia/Manila: security against the latest dependencies
 concurrency:              # cancel superseded runs to save Actions minutes
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -10,7 +12,7 @@ permissions:
   contents: read
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim   # 1 vCPU, about a third of the standard Linux rate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +35,14 @@ jobs:
           enable-cache: true
       - run: uv sync --all-groups
       - run: make unit
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-reports
+          path: |
+            coverage.xml
+            report.xml
+          retention-days: 7
 
   acceptance:
     needs: unit

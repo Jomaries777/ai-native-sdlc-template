@@ -4,14 +4,17 @@ on:
     - cron: "0 1 * * *"   # daily 09:00 Asia/Manila
   workflow_dispatch:
 permissions:
-  contents: read
-  actions: read           # gh run list
+  contents: write         # 3 sigma: runbook changes arrive as a branch + PR
+  pull-requests: write
   issues: write           # 2 sigma: open the monitor issue
+  actions: write          # gh run list; rollback-last-release starts rollback.yml
+  id-token: write
 jobs:
   detect:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,4 +25,14 @@ jobs:
       - run: uv sync --all-groups
       - id: detect
         run: uv run python scripts/detect.py
-      # Phase 4 (guide Part 8, Gap 1) adds the 3-sigma runbook step here.
+      - name: Runbook needs Claude
+        if: steps.detect.outputs.level == '3' && env.HAS_TOKEN != 'true'
+        run: echo "::warning::3 sigma crossed, but CLAUDE_CODE_OAUTH_TOKEN is not set. Follow runbooks/${{ steps.detect.outputs.runbook }}.md by hand."
+      - uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+        if: steps.detect.outputs.level == '3' && env.HAS_TOKEN == 'true'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            The monitor crossed 3 sigma. Follow runbooks/${{ steps.detect.outputs.runbook }}.md
+            exactly and nothing else. Changes arrive as a PR; never merge, never push to main.
+            Write your diagnosis as an intent draft in the issue you open.

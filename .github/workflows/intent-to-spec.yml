@@ -1,0 +1,37 @@
+name: intent-to-spec
+on:
+  push:
+    branches: [main]
+    paths: ["intents/**.md"]
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+    steps:
+      - name: Skip until Claude is installed
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::CLAUDE_CODE_OAUTH_TOKEN is not set. Skipping intent-to-spec."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_TOKEN == 'true'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+        if: env.HAS_TOKEN == 'true'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          allow_fork_prs: "false"
+          claude_args: >-
+            --allowedTools "Read,Write,Edit,Grep,Glob,Bash(git:*),Bash(gh pr create:*),Bash(.specify/scripts/bash/*)"
+          prompt: |
+            A new intent was merged; list it with `git diff --name-only HEAD~1 -- intents/`.
+            Use the speckit-specify skill installed in .claude/skills/ to write the spec
+            from it, with AC-NNN ids for every acceptance criterion and at least one
+            [abuse] criterion (apply the spec-policy skill). Move the intent into the new
+            spec folder with git mv. On a new branch, open a PR titled "spec: <feature>"
+            and stop. Do not write a plan or any code. Never push to main.

@@ -5,10 +5,16 @@ on:
 permissions:
   contents: write
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    environment: production
     steps:
+      - name: No releases after Sunday noon (Asia/Manila)
+        run: |
+          day=$(TZ=Asia/Manila date +%u); hour=$(TZ=Asia/Manila date +%H)
+          if [ "$day" = 7 ] && [ "$hour" -ge 12 ]; then
+            echo "::error::Sunday afternoon: release next Saturday, or ship behind a flag."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -17,7 +23,45 @@ jobs:
           enable-cache: true
       - run: uv sync --all-groups && make test
       - run: uv build
+      - name: Smoke-test the built wheel
+        run: uv run python scripts/smoke.py --wheel dist/*.whl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 7
       - run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
-      # Deploy comes in Phase 4 (guide Part 7): build once, deploy behind DEPLOY_ENABLED.
+
+  deploy:
+    needs: build
+    # Inert until you configure scripts/deploy.sh and set DEPLOY_ENABLED (SETUP.md step 6).
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      actions: write          # a failed deploy starts rollback.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - run: scripts/deploy.sh production dist
+      - name: Smoke test
+        run: python3 scripts/smoke.py --url "$PROD_URL"
+        env:
+          PROD_URL: ${{ vars.PROD_URL }}
+      - name: Roll back to the previous release
+        if: failure()
+        run: |
+          prev="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+          if [ -z "$prev" ]; then echo "::error::No previous release to roll back to."; exit 1; fi
+          gh workflow run rollback.yml -f tag="$prev" -f target=production
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,6 +1,16 @@
 {
   "permissions": {
-    "deny": ["Read(./.env)", "Read(./.env.*)"]
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ],
+    "allow": [
+      "mcp__deploy__status",
+      "mcp__deploy__deploy_staging"
+    ],
+    "ask": [
+      "mcp__deploy__rollback_production"
+    ]
   },
   "hooks": {
     "PreToolUse": [
@@ -26,5 +36,7 @@
       }
     ]
   },
-  "enabledPlugins": { "security-guidance@claude-plugins-official": true }
+  "enabledPlugins": {
+    "security-guidance@claude-plugins-official": true
+  }
 }

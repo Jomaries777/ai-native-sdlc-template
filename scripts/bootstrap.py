@@ -152,6 +152,23 @@ def repo_info(runner: Runner = run) -> dict[str, Any]:
     return info
 
 
+OWNER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+
+
+def set_codeowners(root: Path, owner: str, dry_run: bool = False) -> bool:
+    """Point every CODEOWNERS rule at @owner. Return True when the file changes."""
+    if not OWNER.fullmatch(owner):
+        raise ValueError(f"unexpected GitHub owner name {owner!r}")
+    path = root / ".github/CODEOWNERS"
+    if not path.exists():
+        return False
+    text = path.read_text()
+    new = re.sub(r"(?m)^(/\S+\s+)@\S+.*$", rf"\g<1>@{owner}", text)
+    if new != text and not dry_run:
+        path.write_text(new)
+    return new != text
+
+
 def apply_github(repo: dict[str, Any], runner: Runner = run, dry_run: bool = False) -> list[str]:
     """Apply repository settings. Return a description of each change."""
     full = repo["nameWithOwner"]
@@ -262,6 +279,9 @@ def main(argv: Sequence[str] | None = None, root: Path = ROOT, runner: Runner = 
             runner(cmd, None)
 
     if repo is not None:
+        owner = repo["nameWithOwner"].split("/", 1)[0]
+        if set_codeowners(root, owner, dry_run=args.dry_run):
+            print(f"{prefix}: .github/CODEOWNERS -> @{owner}")
         for item in apply_github(repo, runner, dry_run=args.dry_run):
             print(f"github ({repo['nameWithOwner']}): {item}")
 

@@ -1,0 +1,4 @@
+# Pipeline changes need the owner's explicit review (guide Part 7, Step 5).
+# scripts/bootstrap.sh sets this to the new repository's owner.
+/.github/ @Jomaries777
+/.claude/hooks/ @Jomaries777

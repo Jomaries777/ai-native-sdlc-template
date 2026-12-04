@@ -1,19 +1,26 @@
 # ai-native-sdlc-template
 
-A GitHub template repository for solo, weekend Python projects built with an
-AI-native SDLC: Spec Kit for specs, Claude Code and Antigravity as builders,
-and human gates on spec, merge and release.
+A GitHub template for solo, weekend Python projects built with an AI-native
+SDLC: Spec Kit writes specs, Claude Code and Antigravity build in parallel
+lanes, and you own three gates: approving the spec and plan, merging each PR,
+and pushing the release tag.
 
-**Status: Phase 0 of 4.** Only the approved planning documents are here so far.
+## Start a project
+1. Click **Use this template** on GitHub, then clone your new repo.
+2. `scripts/bootstrap.sh <new-name>`: renames the package, installs, runs
+   `make test`, and applies the GitHub settings a template can't copy.
+3. Follow [SETUP.md](SETUP.md) for secrets, the agents' GitHub App and deploys.
+4. Your first feature: `/write-intent` in Antigravity or Claude Code.
 
-- Intent, spec and plan (gate 1 approved): [docs/template/](docs/template/)
-- Source guide: [docs/guide/weekend-ai-native-sdlc-guide.md](docs/guide/weekend-ai-native-sdlc-guide.md),
-  based on Anthropic's [AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook)
+## What's inside
+- `make test` (lint, unit, acceptance) and `make security`, the same in CI
+- Guardrails: `CLAUDE.md`, Claude Code hooks, pre-commit with gitleaks,
+  an acceptance-criteria coverage gate with abuse cases
+- Gates: Claude PR review, required checks, a UI screenshot gate, tag-only
+  releases with build-once, smoke test, rollback and a release window
+- The loop: evals (including security evals), a daily CI monitor with
+  3-sigma runbooks, CI triage, intent-to-spec PRs, lessons and handoff notes
 
-| Phase | Guide parts | What lands |
-| --- | --- | --- |
-| 0 | — | Repo, template flag, planning docs |
-| 1 | 1–2 | Scaffold, Makefile, CLAUDE.md, hooks, CI, skills, UI gate |
-| 2 | 3 | Claude review, REVIEW.md, release, bootstrap.sh, SETUP.md |
-| 3 | 4b, 5 | Agent rules, verifier, evals, monitor |
-| 4 | 7, 8 | Rollback, staging, deploy tools, runbooks, Dependabot |
+Every file is mapped to the guide in [docs/template/GUIDE-MAP.md](docs/template/GUIDE-MAP.md).
+The template's own intent, spec and plan are in [docs/template/](docs/template/).
+`tests/template/` checks that the guardrails keep working.
