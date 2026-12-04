@@ -1,0 +1,85 @@
+# Plan: AI-native SDLC template repository
+
+Status: **APPROVED — gate 1, 2026-12-04**
+Spec: [spec.md](spec.md) · Intent: [intent.md](intent.md)
+
+## Tech
+Python 3.12 (`requires-python >=3.12`), uv, Spec Kit (`specify-cli`), pytest,
+ruff, mypy, pre-commit, gitleaks, bandit, pip-audit, Semgrep OSS, GitHub
+Actions, `gh` CLI. Placeholder package `app` in `src/app/` with a Typer-free
+`__main__` (stdlib `argparse`) exposing `--version`. Deploy target: none.
+
+## Design choices (each with one rejected alternative)
+| Choice | Rejected alternative | Why |
+| --- | --- | --- |
+| GitHub **template repository** + `scripts/bootstrap.sh` | cookiecutter / copier | You asked for a GitHub template; keeps "Use this template" one click, no extra tool |
+| Bootstrap applies labels + ruleset via `gh api` | Document them as manual clicks | Templates don't copy settings; a script is repeatable and testable (TPL-004) |
+| Template criteria use `TPL-NNN`, docs in `docs/template/` | Put template spec in `specs/000-*` with `AC-NNN` | Avoids AC-ID collisions and a non-empty `specs/` in every new repo |
+| Claude-token workflows skip when secret is absent (`if: secrets... != ''` via env check) | Let them fail until configured | Template must be green on first push (TPL-003, TPL-021) |
+| Deploy job gated by repo var `DEPLOY_ENABLED` | Delete deploy steps from template | Keeps the full Part 7 pipeline in place, inert until you opt in |
+| Commit Spec Kit output (`.specify/`, agent command folders) | Run `specify init` in bootstrap | Pinned, reviewable, works offline; bootstrap only renames |
+| Pin actions to SHAs from day one | Pin later (guide Part 7 Step 5) | Cheaper to do once while writing the files |
+| `guard.py` + `settings.json` committed **last** in Phase 1 | Commit first | The guard blocks workflow edits and pushes to main, which we need while building |
+| Public repo: only `pull_request` (never `pull_request_target`); secret jobs check same-repo origin | Restrict Actions to collaborators only | Fork PRs get no secrets by default; explicit origin checks cover `workflow_run` (TPL-045) |
+| Bootstrap enables CodeQL default setup only if the new repo is public | Always add a CodeQL workflow | CodeQL fails on private repos on GitHub Free |
+
+## Riskiest parts and how we test them
+1. **Spec Kit flags drift** (`--integration agy` may differ) → run
+   `specify --help` first; record the exact version in `GUIDE-MAP.md`.
+2. **Ruleset via API** shape/plan limits on GitHub Free private repos →
+   dry-run against this repo, then re-run to prove idempotency (TPL-004).
+3. **Workflows green with no secrets** → push Phase 1 and watch the Actions
+   tab before adding Claude workflows (TPL-003, TPL-021).
+4. **Guard regexes** too broad/narrow → table-driven pytest over sample
+   commands and paths (TPL-040, TPL-041).
+5. **Coverage gate on empty project** → `--cov-fail-under=80` with one tested
+   function in `src/app/` so coverage is 100% from the start.
+6. **Public repo exposure** → gitleaks in pre-commit plus a one-off
+   `gitleaks detect` over full history before the repo goes public; review
+   every workflow's trigger and `permissions:` against TPL-045.
+7. **Playwright cost** → Chromium install only in the `acceptance` job and only
+   when `tests/acceptance` has a test using the `page` fixture.
+
+## Prerequisites (one-time, on your Mac — not installed yet)
+- `uv` (missing), `specify-cli` (missing), `pre-commit` (via `uv add --dev`).
+- Already present: git 2.50, gh 2.103 (logged in), Python 3.15, Claude Code.
+
+## Phases (one branch + PR each; you merge every PR = gate 2)
+**Phase 0 — Repo (after you approve this plan)**
+Create **public** repo `ai-native-sdlc-template`, mark as template, commit
+`docs/template/` + the guide to `main` as the only direct push. Then the
+ruleset goes on.
+
+**Phase 1 — Weekend 1 guardrails (Parts 1–2)** → TPL-001–003, 010–015, 040–042, 050–051
+Spec Kit scaffold (both integrations), `pyproject.toml`, `src/app/`,
+`Makefile`, `CLAUDE.md`, `.pre-commit-config.yaml`, `ci.yml`,
+`scripts/check_ac_coverage.py`, skills (`write-intent`, `spec-policy`),
+`.claude/claude-security-guidance.md`, `tests/template/`, `.mcp.json`
+(Playwright), `ui-review.yml`, screenshot steps in `ci.yml`,
+`scripts/post_screenshots.sh`, then `.claude/settings.json` +
+`.claude/hooks/guard.py` last.
+
+**Phase 2 — Weekend 2 gates (Part 3)** → TPL-004, 005, 020, 021(review), 024, 045
+`claude-review.yml`, `REVIEW.md`, `release.yml` (build-only),
+`scripts/bootstrap.sh` (labels, ruleset, CodeQL if public), `SETUP.md`.
+
+**Phase 3 — Parallel agents + loop (Parts 4b, 5)** → TPL-025, 030–032
+`.agent/rules/project.md`, `AGENTS.md`, `scripts/agent_token.py`,
+`python-style` skill, `verifier` subagent, `check_plan_sync.py`,
+`evals/` + `run_evals.sh` + `evals.yml`, `detect.py` + `bands.yaml` +
+`monitor.yml`.
+
+**Phase 4 — Hardening + gaps (Parts 7–8)** → TPL-021–024, 026, 043, 052–053
+Release build-once + deploy gate + window, `rollback.yml` (with `target`),
+`deploy-staging.yml`, `smoke.py`, `flags.py/.toml`, `dependabot.yml`,
+`CODEOWNERS`, `ci-triage.yml`, `intent-to-spec.yml`, runbooks,
+locked-tests guard, security evals, `LESSONS.md`, `tools/deploy_mcp.py` +
+its `.mcp.json` entry and permissions, `GUIDE-MAP.md`.
+
+**Done =** all TPL criteria have passing tests, CI green on `main`, and a
+throwaway repo created via "Use this template" + `bootstrap.sh` passes CI
+on first push; then delete that throwaway repo (with your OK).
+
+## Not automated (stays in SETUP.md for you)
+`/install-github-app`, GitHub App + `.pem`, `SEMGREP_APP_TOKEN`, Aikido,
+Dependabot alerts, `production` environment, `PROD_URL`, `DEPLOY_ENABLED`.
