@@ -97,65 +97,44 @@ Here is where each play lives in this template:
 ### End-to-end flow
 
 One feature, from idea to production and back. Hexagons are your gates;
-dotted lines are automatic.
+dotted lines happen without you.
 
 ```mermaid
 flowchart TD
     idea(["Your idea"])
 
-    subgraph plan["1 · Plan and design (Antigravity + Spec Kit)"]
-        intent["Intent<br/>intents/slug.md"]
-        spec["Spec + clarify<br/>spec.md with AC-NNN and [abuse]"]
-        planmd["Plan<br/>plan.md"]
-        tasks["Tasks, lanes, analyze<br/>tasks.md"]
-        intent --> spec --> planmd --> tasks
+    subgraph plan["1 · Plan and design: Antigravity + Spec Kit"]
+        direction LR
+        intent["Intent"] --> spec["Spec + clarify<br/>AC-NNN, [abuse]"] --> planmd["Plan"] --> tasks["Tasks and lanes"]
     end
 
-    gate1{{"Gate 1<br/>you merge the spec PR"}}
-    review["Plan review<br/>Claude Code in plan mode"]
+    gate1{{"Gate 1: you merge the spec PR"}}
 
-    subgraph build["2 · Parallel build (git worktrees)"]
-        lane0["Lane 0: shared code<br/>Claude Code, lands first"]
-        lanes["Lanes 1-3: Claude Code<br/>Lane 4: Antigravity overflow"]
-        verify["Cross-check each lane<br/>verifier subagent"]
-        lane0 --> lanes --> verify
+    subgraph build["2 · Build in git worktrees: hooks check every edit and commit"]
+        direction LR
+        review["Plan review<br/>Claude Code, plan mode"] --> lane0["Lane 0<br/>shared code first"] --> lanes["Lanes 1-4<br/>in parallel"] --> verify["Cross-check<br/>verifier subagent"]
     end
 
-    guard["Guardrails on every edit and commit<br/>hooks, pre-commit, gitleaks"]
-
-    subgraph checks["3 · PR checks (GitHub Actions)"]
-        ci["lint, then unit + security,<br/>then acceptance"]
-        aireview["Claude PR review<br/>against REVIEW.md"]
-        ui["UI screenshot gate"]
+    subgraph checks["3 · PR checks: GitHub Actions"]
+        direction LR
+        ci["lint → unit + security<br/>→ acceptance"] ~~~ aireview["Claude PR review<br/>against REVIEW.md"] ~~~ ui["UI screenshot gate"]
     end
 
-    gate2{{"Gate 2<br/>you merge each PR"}}
-    gate3{{"Gate 3<br/>you push the release tag"}}
+    gate2{{"Gate 2: you merge each lane's PR"}}
+    gate3{{"Gate 3: you push the release tag"}}
 
     subgraph release["4 · Release"]
-        buildonce["Build the wheel once"]
-        deploy["Deploy that file, smoke test"]
-        rollback["Roll back to the previous tag"]
-        buildonce --> deploy
-        deploy -. smoke test fails .-> rollback
+        direction LR
+        buildonce["Build the wheel once"] --> deploy["Deploy that file<br/>smoke test"] -. fails .-> rollback["Roll back to<br/>the previous tag"]
     end
 
     subgraph week["5 · Weekdays, while you're away"]
-        monitor["Monitor: detect.py and bands.yaml<br/>1σ log · 2σ issue · 3σ runbook"]
-        evals["Evals, Dependabot,<br/>security scans, CI triage"]
+        direction LR
+        monitor["Monitor<br/>1σ log · 2σ issue · 3σ runbook"] ~~~ evals["Evals, Dependabot,<br/>security scans, CI triage"]
     end
 
-    idea --> intent
-    tasks --> gate1 --> review --> lane0
-    guard -.- build
-    verify --> ci & aireview & ui
-    ci & aireview & ui --> gate2
-    gate2 -->|next lane| lanes
-    gate2 -->|all lanes merged| gate3
-    gate3 --> buildonce
-    deploy --> monitor
-    monitor -. findings become a new intent .-> intent
-    evals -. issues and PRs for Friday .-> intent
+    idea --> plan --> gate1 --> build --> checks --> gate2 --> gate3 --> release --> week
+    week -. findings become the next intent .-> idea
 ```
 
 [Part A](#part-a-set-up-a-new-project) sets this up once; [Part B](#part-b-build-a-feature-step-by-step)
