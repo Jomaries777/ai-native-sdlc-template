@@ -176,6 +176,33 @@ the code that drifts from this plan.
 ### Lane 2
 ### Lane 3
 ### Lane 4
+- Added `tests/acceptance/indicators_helpers.py` (shared fake-gh scenarios and table
+  parsers for AC-013…015); imported as `indicators_helpers` because `tests/acceptance/`
+  is not a package.
+- `indicators.yml` runs `python3 scripts/indicators.py` directly (stdlib only, no uv
+  step) with `GH_REPO` set; `indicators.py` imports its sibling `gh_cli` and takes an
+  optional `repo` path alongside the injectable `runner`.
+- `Deploy` splits `releases (ok/failed)` into two separate values (`releases ok` and
+  `releases failed`), and its last drill value reports the latest completed
+  `rollback-drill.yml` run's `conclusion` (`no activity` when none completed).
+- The 7-day window is the 7 UTC days ending on `--end` inclusive
+  (`[end - 6d 00:00Z, end + 1d 00:00Z)`), and the 4–8-week intent-acceptance window is
+  `[end + 1d - 8w, end + 1d - 4w)`.
+- `read_history` walks `git log --first-parent -m --reverse -M --name-status -- intents specs`
+  instead of per-file `git log --follow --diff-filter=A`, so `git mv` renames are followed
+  without `--follow`'s copy detection misattributing distinct intents that share identical text.
+- History semantics: rework counts first-parent (merged) changes; times are merge times.
+- After review: the report covers the previous Sat..Fri week ending the most recent Friday before
+  the run (`--end` defaults to the most recent Friday before the run in UTC), `last drill` is the
+  newest completed `rollback-drill.yml` run by `createdAt` regardless of window, same-week reruns
+  update the open `--label indicators` issue via `gh issue edit` (listing `--label indicators`
+  directly instead of `gh_cli.find_or_open_issue`), deleted loose `intents/*.md` retain their add
+  time, and closing older issues is skipped with `::warning::` when no issue number can be parsed.
+- data-model.md says window_end is the run date; it is the most recent Friday before the run (lane 5 updates data-model.md).
+- Lane 4 lands as three stacked PRs: 4a the `specs/` history rows (Plan, Design) and
+  AC-015; 4b the gh rows (PR, CI, Deploy, Incident); 4c publishing the issue,
+  `indicators.yml`, AC-013 and AC-014. Until 4c every run is a dry run, and the notes
+  above on publishing, the workflow and the gh rows describe 4b and 4c.
 ### Lane 5
 
 ## Complexity Tracking

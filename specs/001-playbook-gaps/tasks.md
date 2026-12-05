@@ -192,7 +192,7 @@ writing it.
 
 - [ ] T042 [P] [US4] Acceptance test for AC-013 in `tests/acceptance/test_ac_013_report_six_rows.py`. A seeded history of one intent merged, a spec merged, a PR, CI runs, a deploy and a monitor issue gives one `issue create` with the `indicators` label, a 7-day window, and values in all of `IndicatorsReport.rows` ([data-model.md](data-model.md)). Older `indicators` issues are closed.
 - [ ] T043 [P] [US4] Acceptance test for AC-014 in `tests/acceptance/test_ac_014_empty_rows_not_blank.py`. An empty repository, plus one `gh` source that fails: every row value is `0`, `no activity` or `unavailable` (data-model Row values), and the exit code is 0.
-- [ ] T044 [P] [US4] Acceptance test for AC-015 in `tests/acceptance/test_ac_015_plan_design_from_specs.py`. The Plan and Design values match a seeded `intents/` → `git mv` → `specs/NNN/` history (R5). No other folder (for example `changes/`) is read.
+- [x] T044 [P] [US4] Acceptance test for AC-015 in `tests/acceptance/test_ac_015_plan_design_from_specs.py`. The Plan and Design values match a seeded `intents/` → `git mv` → `specs/NNN/` history (R5). No other folder (for example `changes/`) is read.
 - [ ] T045 [P] [US4] Unit tests in `tests/template/test_indicators.py`:
   - each row's computation (R5);
   - `git log --follow` across the `git mv`;
