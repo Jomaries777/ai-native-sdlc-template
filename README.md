@@ -8,7 +8,7 @@ Nothing reaches `main` or production without you.
 
 - [About this template](#about-this-template)
   - [Who does what](#who-does-what)
-  - [Principles](#principles)
+  - [Principles and workflow](#principles-and-workflow)
   - [The playbook](#the-playbook)
   - [End-to-end flow](#end-to-end-flow)
 - [Part A: Set up a new project](#part-a-set-up-a-new-project) (details in [SETUP.md](SETUP.md))
@@ -47,9 +47,22 @@ run on every edit, commit and pull request:
 | **Junie** | Optional bulk mechanical work in its own lane: tests for merged code, docstrings, type hints. |
 | **GitHub Actions** | Runs the same checks on every PR whoever wrote it, Claude's PR review, releases, and the weekday monitors. |
 
-### Principles
+### Principles and workflow
 
-The template follows the seven principles of the AI-native SDLC playbook:
+This template takes its principles from one source and its workflow from
+another:
+
+- **Principles:** Anthropic's
+  [AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook).
+  Its seven principles are below, with how this template carries each out.
+- **Workflow:** [GitHub Spec Kit](https://github.com/github/spec-kit). After
+  a one-time constitution, each feature goes specify → clarify → plan →
+  tasks → analyze → implement, using Spec Kit's commands (`/speckit-specify`, `/speckit-plan`,
+  ...). For the implement step, Claude Code and Antigravity build the tasks
+  in parallel lanes ([Part B](#part-b-build-a-feature-step-by-step)) instead
+  of one `/speckit-implement` session.
+
+Read either link for the full detail. The seven principles we adopt:
 
 1. **The loop.** Each stage commits what the next one reads: intent → spec →
    plan → tasks → code → monitor findings → the next intent.
@@ -71,7 +84,9 @@ The template follows the seven principles of the AI-native SDLC playbook:
 
 ### The playbook
 
-The guide maps every step to one of the playbook's 16 plays. With every part
+The guide maps every step to one of the
+[playbook's](https://claude.com/resources/articles/the-ai-native-sdlc-playbook)
+16 plays. With every part
 of the guide done, 61 of the playbook's 68 items are met, 3 partly and 4
 don't apply to a solo developer (see the guide's
 [compliance matrix](docs/guide/weekend-ai-native-sdlc-guide.md#playbook-compliance-matrix)).
