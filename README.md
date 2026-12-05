@@ -134,7 +134,7 @@ flowchart TD
     end
 
     idea --> plan --> gate1 --> build --> checks --> gate2 --> gate3 --> release --> week
-    week -. findings become the next intent .-> idea
+    week -. findings become the next intent .-> next(["Next weekend: back to 1"])
 ```
 
 [Part A](#part-a-set-up-a-new-project) sets this up once; [Part B](#part-b-build-a-feature-step-by-step)
