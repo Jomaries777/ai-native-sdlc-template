@@ -115,11 +115,9 @@ def rename(root: Path, name: str, dry_run: bool = False) -> list[str]:
             path.write_text(new)
     if old_dir.is_dir():
         shutil.move(old_dir, new_dir)
-        readme.write_text(
-            f"# {name}\n\nCreated from ai-native-sdlc-template. "
-            "Finish setup with [SETUP.md](SETUP.md).\n\n"
-            "```bash\nmake test   # lint, unit, acceptance\n```\n"
-        )
+        # Keep the setup and Spec Kit guide; only the title becomes the project's.
+        _, _, rest = readme.read_text().partition("\n")
+        readme.write_text(f"# {name}\n{rest}")
     return changed
 
 

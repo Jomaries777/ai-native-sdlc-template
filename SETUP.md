@@ -1,5 +1,9 @@
 # Setting up a repo created from this template
 
+The quick way: `scripts/setup.sh` walks through these steps in order, asks
+before each one and skips what's done (`--check` only reports). The steps
+below are the same, by hand.
+
 Do these in order. Steps 1–3 take about 10 minutes; the rest can wait until
 the weekend the guide introduces them. Commands assume macOS with Homebrew.
 

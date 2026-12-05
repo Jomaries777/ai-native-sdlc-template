@@ -20,7 +20,7 @@ PLACEHOLDER_FILES = {
         '[project]\nname = "app"\nversion = "0.1.0"\n\n[project.scripts]\napp = "app.cli:main"\n'
     ),
     "CLAUDE.md": "# app\n\n## Commands\n",
-    "README.md": "# ai-native-sdlc-template\n",
+    "README.md": "# ai-native-sdlc-template\n\n## Part A: Set up\n\nSteps.\n",
     ".claude/claude-security-guidance.md": "# Security guidance for app\n\nRules.\n",
     "tests/unit/test_cli.py": "from app import __version__\nfrom app.cli import main\n",
     "tests/unit/test_flags.py": "from app import flags\n",
@@ -197,6 +197,14 @@ def test_tpl_001_rename_is_idempotent(project: Path) -> None:
     snapshot = {p: p.read_bytes() for p in project.rglob("*") if p.is_file()}
     assert bootstrap.rename(project, "budget-cli") == []
     assert {p: p.read_bytes() for p in project.rglob("*") if p.is_file()} == snapshot
+
+
+def test_rename_keeps_the_readme_guide(project: Path) -> None:
+    """The README's setup and Spec Kit guide stays; only the title changes."""
+    bootstrap.rename(project, "budget-cli")
+    readme = (project / "README.md").read_text()
+    assert readme.startswith("# budget-cli\n")
+    assert "## Part A: Set up\n\nSteps.\n" in readme
 
 
 def test_rerun_after_rename_leaves_user_code_alone(project: Path) -> None:
