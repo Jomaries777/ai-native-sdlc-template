@@ -96,45 +96,56 @@ Here is where each play lives in this template:
 
 ### End-to-end flow
 
-One feature, from idea to production and back. Hexagons are your gates;
-dotted lines happen without you.
+One feature, from idea to production and back. Orange is you: your idea and
+the three gates. Black is the agents and automation; dotted lines happen
+without you.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"background": "#F0EEE6", "primaryColor": "#141413", "primaryTextColor": "#FAF9F5", "primaryBorderColor": "#141413", "lineColor": "#3D3D3A", "textColor": "#141413", "clusterBkg": "#E8E6DC", "clusterBorder": "#B0AEA5", "titleColor": "#141413", "edgeLabelBackground": "#F0EEE6", "fontFamily": "ui-sans-serif, system-ui, -apple-system, sans-serif"}}}%%
 flowchart TD
-    idea(["Your idea"])
+    subgraph canvas[" "]
+        direction TD
+        idea(["Your idea"])
 
-    subgraph plan["1 · Plan and design: Antigravity + Spec Kit"]
-        direction LR
-        intent["Intent"] --> spec["Spec + clarify<br/>AC-NNN, [abuse]"] --> planmd["Plan"] --> tasks["Tasks and lanes"]
+        subgraph plan["1 · Plan and design: Antigravity + Spec Kit"]
+            direction LR
+            intent["Intent"] --> spec["Spec + clarify<br/>AC-NNN, [abuse]"] --> planmd["Plan"] --> tasks["Tasks and lanes"]
+        end
+
+        gate1{{"Gate 1: you merge the spec PR"}}
+
+        subgraph build["2 · Build in git worktrees: hooks check every edit and commit"]
+            direction LR
+            review["Plan review<br/>Claude Code, plan mode"] --> lane0["Lane 0<br/>shared code first"] --> lanes["Lanes 1-4<br/>in parallel"] --> verify["Cross-check<br/>verifier subagent"]
+        end
+
+        subgraph checks["3 · PR checks: GitHub Actions"]
+            direction LR
+            ci["lint → unit + security<br/>→ acceptance"] ~~~ aireview["Claude PR review<br/>against REVIEW.md"] ~~~ ui["UI screenshot gate"]
+        end
+
+        gate2{{"Gate 2: you merge each lane's PR"}}
+        gate3{{"Gate 3: you push the release tag"}}
+
+        subgraph release["4 · Release"]
+            direction LR
+            buildonce["Build the wheel once"] --> deploy["Deploy that file<br/>smoke test"] -. fails .-> rollback["Roll back to<br/>the previous tag"]
+        end
+
+        subgraph week["5 · Weekdays, while you're away"]
+            direction LR
+            monitor["Monitor<br/>1σ log · 2σ issue · 3σ runbook"] ~~~ evals["Evals, Dependabot,<br/>security scans, CI triage"]
+        end
+
+        next(["Next weekend: back to 1"])
+
+        idea --> plan --> gate1 --> build --> checks --> gate2 --> gate3 --> release --> week
+        week -. findings become the next intent .-> next
     end
 
-    gate1{{"Gate 1: you merge the spec PR"}}
-
-    subgraph build["2 · Build in git worktrees: hooks check every edit and commit"]
-        direction LR
-        review["Plan review<br/>Claude Code, plan mode"] --> lane0["Lane 0<br/>shared code first"] --> lanes["Lanes 1-4<br/>in parallel"] --> verify["Cross-check<br/>verifier subagent"]
-    end
-
-    subgraph checks["3 · PR checks: GitHub Actions"]
-        direction LR
-        ci["lint → unit + security<br/>→ acceptance"] ~~~ aireview["Claude PR review<br/>against REVIEW.md"] ~~~ ui["UI screenshot gate"]
-    end
-
-    gate2{{"Gate 2: you merge each lane's PR"}}
-    gate3{{"Gate 3: you push the release tag"}}
-
-    subgraph release["4 · Release"]
-        direction LR
-        buildonce["Build the wheel once"] --> deploy["Deploy that file<br/>smoke test"] -. fails .-> rollback["Roll back to<br/>the previous tag"]
-    end
-
-    subgraph week["5 · Weekdays, while you're away"]
-        direction LR
-        monitor["Monitor<br/>1σ log · 2σ issue · 3σ runbook"] ~~~ evals["Evals, Dependabot,<br/>security scans, CI triage"]
-    end
-
-    idea --> plan --> gate1 --> build --> checks --> gate2 --> gate3 --> release --> week
-    week -. findings become the next intent .-> next(["Next weekend: back to 1"])
+    classDef human fill:#D97757,stroke:#D97757,color:#FFFFFF
+    class idea,gate1,gate2,gate3,next human
+    style canvas fill:#F0EEE6,stroke:#F0EEE6
 ```
 
 [Part A](#part-a-set-up-a-new-project) sets this up once; [Part B](#part-b-build-a-feature-step-by-step)
