@@ -273,3 +273,8 @@ three problems, each fixed with a failing test first, plus a new guard:
   moved to a new Prompt 17 (step 12). Prompt 9 commits Lane 0 as
   claude-agent with `git -c`, never `git config`. The intent-to-spec shortcut
   checks out the draft spec PR and still does clarify, plan and tasks.
+- **Prompts inside the steps:** each Part B step now shows the full prompt
+  to paste, in place, so you never jump to another part. Prompt 9 appears in
+  both step 8 (Lane 0) and step 10. Part C keeps only the prompts used
+  outside the steps (bug fix, pre-PR check, PR fix, session close, trim
+  CLAUDE.md), without numbers.
