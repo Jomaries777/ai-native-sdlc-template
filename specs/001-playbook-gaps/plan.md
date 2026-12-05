@@ -1,0 +1,165 @@
+# Implementation Plan: Close the last four playbook gaps without OpenSDLC
+
+**Branch**: `001-playbook-gaps` | **Date**: 2026-12-05 | **Spec**: [spec.md](spec.md)
+
+**Input**: Feature specification from `specs/001-playbook-gaps/spec.md`
+
+## Summary
+
+Four standard-library Python scripts in `scripts/`, in the same style as
+`scripts/detect.py`. Each is driven by a small workflow and talks to GitHub
+only through the `gh` CLI:
+
+- `drill.py` + `rollback-drill.yml`: every Saturday it finds staging's
+  current and previous release from the run history, runs the existing
+  `rollback.yml` twice with the target hard-wired to staging (back to the
+  previous release, then forward again), and opens an alert issue only if
+  the drill fails.
+- `intent_pr.py`: the one place that turns text into a write-intent file
+  and opens a **draft** pull request for it. It is shared by the monitor
+  (`detect.py` at 2σ and above) and by the new `issue-to-intent.yml`.
+- `issue-to-intent.yml`: runs when the `intent` label is added. It works
+  in two jobs. A read-only Claude job (or a plain template fill when there
+  is no Claude token) writes one file. A separate job with no AI checks
+  that file, commits it and opens the PR.
+- `indicators.py` + `indicators.yml`: every Saturday it publishes one
+  `indicators` issue with six rows. The Plan and Design rows use the guide's
+  own Gap 4 measures, taken from `specs/`/`intents/` git history and intent
+  PRs.
+
+Intent PRs open as drafts. Marking one "Ready for review" is a human
+event, so CI runs on it, which works around GitHub's rule that PRs opened
+with `GITHUB_TOKEN` never trigger workflows (research R1).
+
+## Technical Context
+
+**Language/Version**: Python 3.12 (mypy strict, ruff), Bash only in workflow steps
+
+**Primary Dependencies**: standard library; `pyyaml` (already a dev dependency, used by `detect.py`); `gh` CLI (preinstalled on GitHub runners); `anthropics/claude-code-action` (already pinned in the repo). No new dependency.
+
+**Storage**: none. State lives in GitHub (run history, issues, PRs, labels) and git history.
+
+**Testing**: pytest. Unit-level tests in `tests/template/test_<script>.py` use an injected `runner` (the pattern from `test_detect.py`). Acceptance tests in `tests/acceptance/test_ac_NNN_*.py` run each script as a subprocess, with a fake `gh` on `PATH` and a temporary git repository ([contracts/fake-gh.md](contracts/fake-gh.md)). Workflow shape is checked by YAML tests in `tests/template/test_workflows.py`.
+
+**Target Platform**: GitHub Actions `ubuntu-latest`/`ubuntu-slim`; the maintainer's macOS for local runs.
+
+**Project Type**: repository automation (CLI scripts plus workflows) inside the template.
+
+**Performance Goals**: issue label to draft PR in under 10 minutes (SC-004). Most of that is runner start-up and Claude.
+
+**Constraints**: free GitHub Actions minutes on a public repo; least-privilege `permissions:`; actions pinned to a SHA (TPL-023); no `${{ github.event.* }}` text inside `run:` (TPL-045, extended to issues); every new scheduled job is green with deploys off and no Claude token (FR-016).
+
+**Scale/Scope**: one maintainer, at most tens of PRs and a few releases a week. One report and one drill a week.
+
+## Constitution Check
+
+*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+
+`.specify/memory/constitution.md` is still the unfilled template (Prompt 1 is
+run per project), so the gates come from CLAUDE.md and the spec-policy skill.
+
+| Gate | Status |
+|---|---|
+| Standard library first; any dependency has a stated reason | Pass. No new dependency. |
+| Type hints, mypy strict, ruff | Pass. Same tooling as `detect.py`. |
+| Every AC-NNN has exactly one `tests/acceptance/test_ac_NNN_*.py` | Planned. The 16 tests are listed in tasks.md. |
+| [abuse] criteria present (AC-004, 010, 011, 012) | Pass |
+| Auth and personal data decided by the human | Pass (spec Clarifications Q1–Q3) |
+| Never edit `.github/workflows/` without the human | **Needs approval.** The workflow changes are listed below and announced one by one before writing. |
+| Unfinished work behind a flag in `flags.toml` | Not used. Each lane ships one complete user story; template scripts are not app code. |
+| `tests/template/` stays green | Planned. The guard tests are extended, never loosened. |
+
+Re-check after Phase 1: all gates pass. The workflow edits still need the
+human's go-ahead.
+
+## Workflow changes (need the human's approval)
+
+| File | Change | Why |
+|---|---|---|
+| `rollback-drill.yml` | **new**. Saturday 00:00 UTC plus a manual run with **no inputs**; `actions: write`, `issues: write`, `contents: read` | US1 |
+| `issue-to-intent.yml` | **new**. `issues: [labeled]`; job `draft` is read-only (Claude or template fill); job `publish` has `contents/pull-requests/issues: write` and no AI | US3 |
+| `indicators.yml` | **new**. Saturday 02:00 UTC plus manual; `contents: read`, `issues: write`, `actions: read`, `pull-requests: read`; full git history | US4 |
+| `rollback.yml` | add `run-name`, plus an optional `drill_id` input | Drill finds its own runs; staging history is readable |
+| `deploy-staging.yml` | add `run-name: deploy-staging ${{ inputs.tag }}` | Staging history (R3) |
+| `monitor.yml` | 3σ prompt: comment the diagnosis on the intent PR instead of writing it into an issue | US2 |
+| `ci.yml`, `ui-review.yml` | add the `ready_for_review` PR type | CI runs on bot-opened draft intent PRs (R1) |
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/001-playbook-gaps/
+├── intent.md
+├── spec.md
+├── plan.md              # this file
+├── research.md          # Phase 0
+├── data-model.md        # Phase 1
+├── quickstart.md        # Phase 1
+├── contracts/           # Phase 1: CLI, workflow, file-format and fake-gh contracts
+├── checklists/requirements.md
+└── tasks.md             # Phase 2 (/speckit-tasks)
+```
+
+### Source Code (repository root)
+
+```text
+scripts/
+├── gh_cli.py            # new: run gh, parse JSON, open/find issues (shared, extracted from detect.py)
+├── intent_pr.py         # new: slug, sanitise, one-file check, draft PR, dedupe; `publish` CLI
+├── issue_intent.py      # new: `from-issue` (permission check, issue → data file) and `fill`
+├── drill.py             # new: plan + run the staging rollback drill
+├── indicators.py        # new: six-row weekly report
+└── detect.py            # changed: ≥2σ opens an intent PR (via intent_pr) and a short alert issue
+.github/workflows/       # see "Workflow changes"
+scripts/bootstrap.py     # changed: also creates the `intent` and `indicators` labels
+docs/template/GUIDE-MAP.md, README.md, docs/guide/…  # plays 1, 13, 14 and Gap 4 marked met
+tests/
+├── acceptance/
+│   ├── fakes/gh         # fake gh CLI (contracts/fake-gh.md)
+│   ├── conftest.py      # fixtures: fake gh on PATH, temp git repo with specs/ history
+│   └── test_ac_001_…py … test_ac_016_…py
+└── template/
+    ├── test_drill.py, test_intent_pr.py, test_issue_intent.py, test_indicators.py, test_gh_cli.py
+    ├── test_detect.py   # updated for intent PR
+    ├── test_workflows.py  # lane 0: TPL-045 widened to issue text, ready_for_review
+    └── test_wf_drill.py, test_wf_monitor.py, test_wf_issue_intent.py, test_wf_indicators.py
+                           # one guard file per lane, so lanes never share a file
+```
+
+**Structure Decision**: The scripts sit in `scripts/` next to `detect.py`,
+not in `src/app/`. They are template tooling, and `src/app` belongs to the
+project made from the template. Coverage (`--cov=src`) doesn't measure
+them, so they are tested in `tests/template/` the way `detect.py` is.
+
+## Lanes (input to /speckit-tasks)
+
+| Lane | Story | Files | Depends on |
+|---|---|---|---|
+| 0 | shared | `scripts/gh_cli.py`, `tests/acceptance/fakes/gh`, `tests/acceptance/conftest.py`, `ci.yml`/`ui-review.yml` trigger, `bootstrap.py` labels, `test_workflows.py` guards, no-OpenSDLC guard | — |
+| 1 | US1 drill | `drill.py`, `rollback-drill.yml`, `rollback.yml`, `deploy-staging.yml`, AC-001…004 | 0 |
+| 2 | US2 monitor | `intent_pr.py`, `detect.py`, `monitor.yml`, AC-005…007 | 0 |
+| 3 | US3 issue | `issue_intent.py`, `issue-to-intent.yml`, AC-008…012, AC-016 (uses `intent_pr.py`) | 2 |
+| 4 | US4 report | `indicators.py`, `indicators.yml`, AC-013…015 | 0 |
+| 5 | docs | GUIDE-MAP, README, guide, NEXT.md, LESSONS headings check | 1–4 |
+
+Lanes 1, 2 and 4 can run in parallel after lane 0. tasks.md has the
+exact file list for each lane.
+
+## Changes during implementation
+
+Each lane appends here, under its own heading only, in the same commit as
+the code that drifts from this plan.
+
+### Lane 0
+### Lane 1
+### Lane 2
+### Lane 3
+### Lane 4
+### Lane 5
+
+## Complexity Tracking
+
+No violations. One note: issue-to-intent uses two jobs rather than one.
+That is deliberate. The job that reads untrusted text holds no write token
+(FR-011).
