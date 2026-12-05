@@ -15,10 +15,20 @@ from pathlib import Path
 
 SPEC_ID = re.compile(r"AC-\d{3}")
 TEST_ID = re.compile(r"ac_\d{3}")
-# Matches Spec Kit's "**Status**: Draft" and "Status: **APPROVED — gate 1**".
-STATUS = re.compile(r"^[*_\s]*Status[*_]*\s*:[*_\s]*([A-Za-z]+)", re.MULTILINE | re.IGNORECASE)
+# Spec Kit's "**Status**: Draft" or "Status: **APPROVED — gate 1**", at column 0
+# in the header (before the first "## " heading), so body text never counts.
+STATUS = re.compile(r"^[*_]*Status[*_]*[ \t]*:[ \t]*(.*)$", re.MULTILINE | re.IGNORECASE)
+FIRST_SECTION = re.compile(r"^## ", re.MULTILINE)
+WORD = re.compile(r"[A-Za-z]+")
 IN_PROGRESS = ("draft", "approved", "building")
 DONE = "done"
+
+
+def status_of(text: str) -> str | None:
+    """Return the header's Status value without markdown emphasis, or None if absent."""
+    header = FIRST_SECTION.split(text, maxsplit=1)[0]
+    match = STATUS.search(header)
+    return match.group(1).strip(" \t*_") if match else None
 
 
 def check(root: Path) -> tuple[list[str], list[str], int]:
@@ -32,16 +42,16 @@ def check(root: Path) -> tuple[list[str], list[str], int]:
         if "[abuse]" not in text:
             errors.append(f"{name}: no [abuse] acceptance criterion (see spec-policy skill)")
         ids = set(SPEC_ID.findall(text))
-        match = STATUS.search(text)
-        status = match.group(1).lower() if match else DONE
+        value = status_of(text)
+        word = WORD.match(value) if value is not None else None
+        status = DONE if value is None else word.group(0).lower() if word else value
         if status in IN_PROGRESS:
             in_progress[f"{name} (Status: {status.capitalize()})"] = ids
         else:
             required.update(ids)
             if status != DONE:
                 errors.append(
-                    f"{name}: unknown Status {match.group(1) if match else ''!r}; "
-                    "use Draft, Approved, Building or Done"
+                    f"{name}: unknown Status {value!r}; use Draft, Approved, Building or Done"
                 )
 
     tested = {

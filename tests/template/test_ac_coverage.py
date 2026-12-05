@@ -123,10 +123,10 @@ def test_tpl_014_draft_spec_still_needs_abuse_case(tmp_path: Path) -> None:
 
 def test_tpl_014_unknown_status_fails_and_stays_strict(tmp_path: Path) -> None:
     """TPL-014: a typo in Status can't switch the gate off."""
-    write(tmp_path / "specs/001-x/spec.md", "Status: Finished\nAC-001 [abuse]")
+    write(tmp_path / "specs/001-x/spec.md", "Status: In progress\nAC-001 [abuse]")
     errors, pending, _ = gate.check(tmp_path)
     assert errors == [
-        "specs/001-x/spec.md: unknown Status 'Finished'; use Draft, Approved, Building or Done",
+        "specs/001-x/spec.md: unknown Status 'In progress'; use Draft, Approved, Building or Done",
         "No acceptance test for: AC-001",
     ]
     assert pending == []
@@ -142,3 +142,16 @@ def test_tpl_014_done_and_unfinished_specs_together(tmp_path: Path) -> None:
     assert len(pending) == 1
     assert "002-b" in pending[0]
     assert "AC-002" in pending[0]
+
+
+def test_tpl_014_status_in_body_text_does_not_count(tmp_path: Path) -> None:
+    """TPL-014: only the header's Status line counts; a spec without one stays strict."""
+    spec = (
+        "# Feature Specification: posts\n\n## Key Entities\n"
+        "Status: draft or published\n\n## Acceptance criteria\n"
+        "- **AC-001** [abuse] Given a post\n  Status: Draft is shown\n"
+    )
+    write(tmp_path / "specs/001-x/spec.md", spec)
+    errors, pending, _ = gate.check(tmp_path)
+    assert errors == ["No acceptance test for: AC-001"]
+    assert pending == []

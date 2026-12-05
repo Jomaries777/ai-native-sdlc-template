@@ -59,8 +59,8 @@ Intent: [intent.md](intent.md)
   enables `security-guidance@claude-plugins-official`.
 - **TPL-014** `scripts/check_ac_coverage.py` fails when a `specs/*/spec.md`
   has no `[abuse]` criterion, at any status. It fails when an `AC-NNN` has no
-  `tests/acceptance` test and its spec's `Status:` line says Done, or the spec
-  has no Status line. While the status is Draft, Approved or Building, it lists
+  `tests/acceptance` test and its spec's `Status:` line (at column 0, before
+  the first `## ` heading) says Done, or the spec has no such line. While the status is Draft, Approved or Building, it lists
   the untested `AC-NNN` and passes, so the spec PR (gate 1), the plan-review
   PR and each lane PR can merge before the last lane adds its tests. An
   unknown status fails. It passes when there are no specs.
