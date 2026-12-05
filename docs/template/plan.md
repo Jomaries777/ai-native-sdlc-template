@@ -314,3 +314,25 @@ three problems, each fixed with a failing test first, plus a new guard:
   The key `mv` in SETUP.md matches any capitalization (`*-claude.*`). The
   guide in `docs/guide/` is the original source and keeps its `<you>-agents`
   wording.
+
+## Tasks template requires tests (2026-12-05)
+- **Bug:** `.specify/templates/tasks-template.md` was Spec Kit's stock
+  template: "Tests are OPTIONAL - only include them if explicitly requested".
+  That contradicts `CLAUDE.md` (one acceptance test per `AC-NNN`, failing
+  test first) and playbook play 09. Only the Step 5 prompt asked for test
+  tasks. Reproduced first by `tests/template/test_tasks_template.py` (TPL-016).
+- **Fix:** a project override at
+  `.specify/templates/overrides/tasks-template.md`, which Spec Kit's resolver
+  checks before presets, extensions and the core template. It is the stock
+  template with the test wording changed: tests required, acceptance tests in
+  `tests/acceptance/`, unit tests in `tests/unit/`, written first. The core
+  file stays untouched, so `specify init --force` or an upgrade can't undo
+  the fix.
+- **Not fixed here:** the generated `/speckit-tasks` command still says
+  "Tests are OPTIONAL ... or if user requests TDD approach". The override says
+  the project's rules are that request, so the two agree, but it is advice,
+  not enforcement. Changing the command means a local preset that
+  re-materializes command files for the active integration only (`agy`), so
+  it was left out.
+- **Rejected:** editing the core template (overwritten on upgrade); a preset
+  just for one template (more moving parts than a project override).
