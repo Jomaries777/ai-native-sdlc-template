@@ -3,7 +3,7 @@
 Do this once per project (about an hour). Commands assume macOS with Homebrew
 and the GitHub CLI logged in (`brew install gh && gh auth login`). When
 you're done, build your first feature with
-[README Part B](README.md#part-b-build-a-feature-with-spec-kit).
+[README Part B](README.md#part-b-build-a-feature-step-by-step).
 
 - [The quick way: one guided command](#the-quick-way-one-guided-command)
 - [1. Install the tools](#1-install-the-tools)
@@ -203,7 +203,7 @@ AGENT_BOT=$AGENT_BOT uv run -q scripts/agent_token.py | cut -c1-4    # ghs_
 ```
 
 Each agent asks for its own token with `AGENT_BOT=<name>`. The lanes set it for
-you ([README lane worktrees](README.md#lane-worktrees)), and the agents' rule files tell them to. An agent without
+you ([README step 9](README.md#step-9-set-up-the-lane-folders)), and the agents' rule files tell them to. An agent without
 its own App falls back to the shared `agent.json`, and each bot's token is
 cached separately. `scripts/setup.sh` offers this choice too.
 
@@ -270,7 +270,7 @@ scripts/setup.sh --check                    # the same checks, as a summary
 
 Then open Claude Code and Antigravity in the repo and type `/speckit`: the
 Spec Kit commands (`/speckit-specify`, `/speckit-plan`, ...) appear in both.
-Next: [README Part B](README.md#part-b-build-a-feature-with-spec-kit).
+Next: [README Part B](README.md#part-b-build-a-feature-step-by-step).
 
 ## Notes
 

@@ -264,6 +264,16 @@ three problems, each fixed with a failing test first, plus a new guard:
   `git config`, so your own commits keep your name. Spec branches commit even
   though `make test` reports the not-yet-written acceptance tests (superseded
   the same day: see "AC gate and the spec PR" below).
+- **Part B as numbered steps:** Part B is now steps 1-13 in the order you do
+  them. Each step lists, in sequence, the prompt to paste, the command to run
+  and what you decide. Lane checks happen inside each lane's folder, because
+  its branch is checked out there: Prompt 15 (verifier) and Prompt 16 run in a
+  fresh session in that folder, one lane at a time. From the project folder
+  on `main`, the guard would block the lane push and the verifier would diff
+  `main` against itself. Prompt 16 now handles one lane; the plan.md fold
+  moved to a new Prompt 17 (step 12). Prompt 9 commits Lane 0 as
+  claude-agent with `git -c`, never `git config`. The intent-to-spec shortcut
+  checks out the draft spec PR and still does clarify, plan and tasks.
 
 ## AC gate and the spec PR (2026-12-05)
 - **Bug:** `check_ac_coverage.py` failed as soon as a spec had an `AC-NNN`
@@ -276,8 +286,9 @@ three problems, each fixed with a failing test first, plus a new guard:
   Done, or no Status line, requires every test; any other value fails, so a
   typo can't switch the gate off. Only a column-0 Status line before the
   first `## ` heading counts, so body text such as "Status: draft or
-  published" can't make a spec without the header line lenient. The `[abuse]` check applies at every status.
-  Prompt 16's closing PR (fold the lane notes into plan.md) sets Done.
+  published" can't make a spec without the header line lenient. The
+  `[abuse]` check applies at every status.
+  Prompt 17 (finish the feature, step 12) sets Done.
 - **Rejected:** strict only on a release tag (a forgotten test would surface
   only at gate 3, and it would block releasing a half-built feature behind a
   flag); strict once the Lanes table's files exist (parses free-form

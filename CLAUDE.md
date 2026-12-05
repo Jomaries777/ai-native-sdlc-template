@@ -15,7 +15,7 @@
   `/speckit-analyze`.
 - Every `AC-NNN` in a spec gets exactly one test in `tests/acceptance/test_ac_NNN_*.py`,
   marked `@pytest.mark.acceptance`, driving the app from outside. `make acceptance`
-  requires them once spec.md says `**Status**: Done` (set by the last integration PR).
+  requires them once spec.md says `**Status**: Done` (set by the finish-the-feature PR).
 - If the code diverges from plan.md, update plan.md in the same commit.
 - Bug fixes: write a failing test first; never edit that test to make it pass.
 - Never push to main, force-push, push tags or deploy. Push a feature branch and open a PR;
