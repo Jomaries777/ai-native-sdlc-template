@@ -31,9 +31,11 @@ class FakeGh:
         open_issues: list[dict[str, object]],
         open_prs: list[dict[str, object]] | None = None,
         pr_fails: bool = False,
+        pr_list_raw: str | None = None,
     ) -> None:
         self.runs, self.open_issues = runs, open_issues
         self.open_prs, self.pr_fails = open_prs or [], pr_fails
+        self.pr_list_raw = pr_list_raw
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd: Sequence[str]) -> str:
@@ -46,7 +48,9 @@ class FakeGh:
         if cmd[:3] == ["gh", "issue", "create"]:
             return f"{ISSUE_URL}\n"
         if cmd[:3] == ["gh", "pr", "list"]:
-            return json.dumps(self.open_prs)
+            if self.pr_list_raw is not None:
+                return self.pr_list_raw
+            return json.dumps([{"isCrossRepository": False} | pr for pr in self.open_prs])
         if cmd[:3] == ["gh", "pr", "create"]:
             if self.pr_fails:
                 raise subprocess.CalledProcessError(
@@ -168,6 +172,28 @@ def test_intent_pr_failure_still_alerts(
     assert "could not open" in comment[comment.index("--body") + 1].lower()
     assert "::warning::" in capsys.readouterr().out
     assert "intent_pr=\n" in output.read_text()
+
+
+def test_fork_pr_does_not_count_as_the_intent_pr() -> None:
+    """Review H1: an outsider's PR on the same branch name is never linked or commented."""
+    runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(4, 30)]
+    fork: dict[str, object] = {"number": 9, "url": "https://fork/9", "isCrossRepository": True}
+    gh = FakeGh(runs, [], open_prs=[fork])
+    assert detect.main([], runner=gh) == 0
+    assert len(gh.named("pr", "create")) == 1
+    assert gh.named("pr", "comment") == []
+    assert "https://fork/9" not in json.dumps(gh.calls)
+
+
+def test_odd_gh_output_still_alerts(capsys: pytest.CaptureFixture[str]) -> None:
+    """Review L3: odd `gh pr list` output is reported on the alert issue; exit 0."""
+    runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(4, 30)]
+    gh = FakeGh(runs, [], pr_list_raw='{"unexpected": 1}')
+    assert detect.main([], runner=gh) == 0
+    assert len(gh.created()) == 1
+    (comment,) = gh.named("issue", "comment")
+    assert "could not open" in comment[comment.index("--body") + 1].lower()
+    assert "::warning::" in capsys.readouterr().out
 
 
 def test_dry_run_never_opens_issues(monkeypatch: pytest.MonkeyPatch) -> None:

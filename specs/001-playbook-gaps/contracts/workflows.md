@@ -35,6 +35,7 @@ Guard tests in `tests/template/test_workflows.py` assert every line marked ✓.
 
 ## monitor.yml (changed)
 - ✓ TPL-025 still holds (daily cron, same permission set)
+- ✓ `concurrency: {group: monitor, cancel-in-progress: false}`, so two runs never race on the intent branch
 - 3σ prompt: "Comment your diagnosis on the intent PR `${{ steps.detect.outputs.intent_pr }}`" in place of "in the issue you open"
 
 ## ci.yml, ui-review.yml (changed)

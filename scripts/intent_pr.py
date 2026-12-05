@@ -5,9 +5,12 @@ data-model.md IntentSource and IntentFile). Every PR:
 
 - adds exactly one file, `intents/<slug>.md`, checked against the write-intent
   headings, a 24,000-character limit and a `Source:` line;
-- has the issue author's login removed and every `@mention` defused (Q3, R8);
+- has the issue author's login removed (also spelled with spaces, dots or
+  underscores, and never in the slug) and every `@mention` defused by turning
+  `@` into the full-width at sign U+FF20, which GitHub never links (Q3, R8);
 - is opened as a DRAFT on a fixed branch (`intent/issue-<n>` or
-  `intent/monitor-<metric>`), so the same source never gets two PRs (R7), and
+  `intent/monitor-<metric>`), so the same source never gets two PRs (R7; PRs
+  from forks that reuse the branch name are ignored), and
   a human clicks "Ready for review" to run CI and merges it (gate 1, R1);
 - is written through the GitHub API (`gh api`), so no git credentials are
   needed and nothing outside the branch is touched.
@@ -22,6 +25,7 @@ skipped), 1 (refused or gh failed), 2 (bad arguments).
 
 import argparse
 import base64
+import json
 import os
 import re
 import subprocess
@@ -47,7 +51,8 @@ HEADINGS = (
     "## Out of scope",
     "## Open questions",
 )
-MENTION_RE = re.compile(r"(?<![\w`])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?![\w`-])")
+MENTION_RE = re.compile(r"(?<!\w)@(?=[A-Za-z0-9])")  # `@name`, but not `a@b.com`
+SAFE_AT = "\uff20"  # full-width at sign: reads the same, never a mention, same length
 REDACTED = "[…]"
 API = "repos/{owner}/{repo}"  # gh fills these from GH_REPO or the checkout
 
@@ -98,9 +103,23 @@ def slugify(text: str, fallback: str) -> str:
     return slug or fallback
 
 
+def author_words(author: str | None) -> str:
+    """The author's login as slug words (`John_Doe` -> `john-doe`), or ""."""
+    return slugify(author or "", "")
+
+
+def slug_has_author(slug: str, author: str | None) -> bool:
+    words = author_words(author)
+    return bool(words) and re.search(rf"(?:^|-){re.escape(words)}(?:-|$)", slug) is not None
+
+
 def slug_for(source: IntentSource) -> str:
     fallback = slugify(f"{source.kind}-{source.ref}", "intent")
-    return slugify(strip_author(source.title, source.author), fallback)
+    slug = slugify(strip_author(source.title, source.author), fallback)
+    words = author_words(source.author)
+    while slug_has_author(slug, source.author):
+        slug = re.sub(rf"(?:^|-){re.escape(words)}(?=-|$)", "", slug).strip("-")
+    return slug or fallback
 
 
 def branch_for(source: IntentSource) -> str:
@@ -108,25 +127,41 @@ def branch_for(source: IntentSource) -> str:
 
 
 def strip_author(text: str, author: str | None) -> str:
-    """Remove the author's login (with or without @), whole words, any case (Q3)."""
+    """Remove the author's login (with or without @), whole words, any case (Q3).
+
+    `john-doe` also matches `john doe`, `john_doe` and `john.doe`. A short or
+    common login (`go`) also removes that ordinary word: privacy wins.
+    """
     if not author:
         return text
-    pattern = re.compile(rf"(?<![\w-])@?{re.escape(author)}(?![\w-])", re.IGNORECASE)
+    parts = [re.escape(part) for part in author.split("-") if part]
+    if not parts:
+        return text
+    login = r"[-_. ]?".join(parts)
+    pattern = re.compile(rf"(?<![\w-])[@{SAFE_AT}]?{login}(?![\w-])", re.IGNORECASE)
     return pattern.sub(REDACTED, text)
 
 
 def defuse_mentions(text: str) -> str:
-    """Wrap every live `@name` in backticks so the PR never notifies anyone (R8)."""
-    return MENTION_RE.sub(lambda m: f"`{m.group(0)}`", text)
+    """Turn every `@name` into U+FF20 + `name`, so nothing in the PR notifies anyone (R8).
+
+    Unlike wrapping in backticks, this cannot be undone by stray backticks in
+    the source text, and it never makes the text longer.
+    """
+    return MENTION_RE.sub(SAFE_AT, text)
 
 
 def finalize(content: str, source: IntentSource) -> str:
     """Strip the author, defuse mentions and make sure the `Source:` line is there."""
     text = defuse_mentions(strip_author(content, source.author))
-    if f"Source: {source.link}" not in text:
+    if not has_source_line(text, source.link):
         head, _, rest = text.partition("\n")
         text = f"{head}\n\nSource: {source.link}\n{rest}"
     return text
+
+
+def has_source_line(text: str, link: str) -> bool:
+    return f"Source: {link}" in (line.strip() for line in text.splitlines())
 
 
 def check_paths(paths: Sequence[str], slug: str) -> None:
@@ -144,6 +179,8 @@ def check_paths(paths: Sequence[str], slug: str) -> None:
 def validate(paths: Sequence[str], slug: str, content: str, source: IntentSource) -> None:
     """data-model.md IntentFile rules; raises ValueError naming the first broken one."""
     check_paths(paths, slug)
+    if slug_has_author(slug, source.author):
+        raise ValueError("the slug holds the author's login")
     if len(content) > MAX_CONTENT:
         raise ValueError(f"intent is {len(content)} characters, over {MAX_CONTENT}")
     lines = content.splitlines()
@@ -154,8 +191,8 @@ def validate(paths: Sequence[str], slug: str, content: str, source: IntentSource
         positions.append(lines.index(heading))
     if positions != sorted(positions):
         raise ValueError("headings are out of order")
-    if f"Source: {source.link}" not in content:
-        raise ValueError("missing the Source: line")
+    if not has_source_line(content, source.link):
+        raise ValueError(f"missing the line 'Source: {source.link}'")
     if source.author and strip_author(content, source.author) != content:
         raise ValueError("the author's login is still in the intent")
     if MENTION_RE.search(content):
@@ -172,14 +209,32 @@ def pr_body(path: str, source: IntentSource) -> str:
     )
 
 
+class GhOutputError(Exception):
+    """gh answered, but not with the shape we asked for."""
+
+
 def open_pr_url(branch: str, runner: Runner) -> str | None:
-    cmd = ["gh", "pr", "list", "--head", branch, "--state", "open", "--json", "number,url"]
+    """Our open PR from `branch`. A fork PR with the same branch name is not ours."""
+    cmd = ["gh", "pr", "list", "--head", branch, "--state", "open"]
+    cmd += ["--json", "number,url,isCrossRepository"]
     prs = run_json(cmd, runner) or []
-    return str(prs[0]["url"]) if prs else None
+    if not isinstance(prs, list) or not all(isinstance(pr, dict) for pr in prs):
+        raise GhOutputError(f"gh pr list returned {prs!r:.200}")
+    ours = [pr for pr in prs if pr.get("isCrossRepository") is False and pr.get("url")]
+    return str(ours[0]["url"]) if ours else None
 
 
-def create_branch(branch: str, runner: Runner) -> None:
-    """Start `branch` at main. A stale one (no open PR uses it) is replaced."""
+def issue_state(ref: int | str, runner: Runner, fields: str = "state") -> dict[str, str]:
+    issue = run_json(["gh", "issue", "view", str(ref), "--json", fields], runner)
+    if not isinstance(issue, dict) or "state" not in issue:
+        raise GhOutputError(f"gh issue view returned {issue!r:.200}")
+    return issue
+
+
+def create_branch(branch: str, runner: Runner) -> str | None:
+    """Start `branch` at main and return None. A stale one (no open PR uses it) is
+    replaced; if a PR from it was opened meanwhile, return that PR's URL instead.
+    """
     sha = runner(["gh", "api", f"{API}/git/ref/heads/{BASE}", "--jq", ".object.sha"]).strip()
     create = ["gh", "api", "-X", "POST", f"{API}/git/refs"]
     create += ["-f", f"ref=refs/heads/{branch}", "-f", f"sha={sha}"]
@@ -188,8 +243,12 @@ def create_branch(branch: str, runner: Runner) -> None:
     except subprocess.CalledProcessError as error:
         if "Reference already exists" not in (error.stderr or ""):
             raise
+        meanwhile = open_pr_url(branch, runner)
+        if meanwhile:
+            return meanwhile
         runner(["gh", "api", "-X", "DELETE", f"{API}/git/refs/heads/{branch}"])
         runner(create)
+    return None
 
 
 def open_or_update_intent_pr(
@@ -204,17 +263,13 @@ def open_or_update_intent_pr(
 
     existing = open_pr_url(branch, runner)
     if existing:
-        if source.kind == "monitor":
-            body = f"Still breaching. Source: {source.link}"
-            runner(["gh", "pr", "comment", existing, "--body", body])
-            return f"commented {existing}"
-        return f"skipped: an intent PR is already open, {existing}"
-    if source.kind == "issue":
-        issue = run_json(["gh", "issue", "view", str(source.ref), "--json", "state"], runner)
-        if issue["state"] != "OPEN":
-            return f"skipped: issue #{source.ref} is closed"
+        return already_open(existing, source, runner)
+    if source.kind == "issue" and issue_state(source.ref, runner)["state"] != "OPEN":
+        return f"skipped: issue #{source.ref} is closed"
 
-    create_branch(branch, runner)
+    meanwhile = create_branch(branch, runner)
+    if meanwhile:
+        return already_open(meanwhile, source, runner)
     encoded = base64.b64encode(text.encode()).decode()
     runner(
         ["gh", "api", "-X", "PUT", f"{API}/contents/{path}",
@@ -227,6 +282,13 @@ def open_or_update_intent_pr(
     if source.kind == "issue":
         runner(["gh", "issue", "comment", str(source.ref), "--body", f"Intent PR: {url}"])
     return f"opened {url}"
+
+
+def already_open(url: str, source: IntentSource, runner: Runner) -> str:
+    if source.kind == "monitor":
+        runner(["gh", "pr", "comment", url, "--body", f"Still breaching. Source: {source.link}"])
+        return f"commented {url}"
+    return f"skipped: an intent PR is already open, {url}"
 
 
 def collect(folder: Path) -> dict[str, str]:
@@ -258,8 +320,7 @@ def publish(args: argparse.Namespace, runner: Runner) -> str:
     check_paths(list(files), args.slug)
     text = files[f"intents/{args.slug}.md"]
     if args.source_kind == "issue":
-        cmd = ["gh", "issue", "view", str(args.source_ref), "--json", "state,title,url"]
-        issue = run_json(cmd, runner)
+        issue = issue_state(args.source_ref, runner, fields="state,title,url")
         if issue["state"] != "OPEN":
             return f"skipped: issue #{args.source_ref} is closed"
         source = IntentSource("issue", args.source_ref, issue["title"], issue["url"],
@@ -297,6 +358,9 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run) -> int:
     args = parse(argv)
     try:
         outcome = publish(args, runner)
+    except (GhOutputError, json.JSONDecodeError, KeyError, TypeError) as error:
+        print(f"::error::unexpected gh output: {error}")
+        return 1
     except ValueError as error:
         print(f"::error::intent refused: {error}")
         return 1

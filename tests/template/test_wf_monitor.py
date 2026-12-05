@@ -36,3 +36,8 @@ def test_three_sigma_prompt_points_at_the_intent_pr() -> None:
     prompt = claude_step()["with"]["prompt"]
     assert "${{ steps.detect.outputs.intent_pr }}" in prompt
     assert "in the issue you open" not in prompt
+
+
+def test_monitor_runs_one_at_a_time() -> None:
+    """Review M2: a manual run never races the cron run on the intent branch."""
+    assert load("monitor.yml")["concurrency"] == {"group": "monitor", "cancel-in-progress": False}

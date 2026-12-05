@@ -9,6 +9,9 @@ permissions:
   issues: write           # 2 sigma: open the monitor alert issue
   actions: write          # gh run list; rollback-last-release starts rollback.yml
   id-token: write
+concurrency:
+  group: monitor           # one run at a time: runs never race on the intent branch
+  cancel-in-progress: false
 jobs:
   detect:
     runs-on: ubuntu-latest

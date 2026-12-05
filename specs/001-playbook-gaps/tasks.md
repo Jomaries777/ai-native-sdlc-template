@@ -218,7 +218,7 @@ writing it.
   - add rows for the drill (play 13), monitor → intent PR (play 14), issue → intent PR (play 1) and the indicators report (Gap 4);
   - remove "Part 8 Gap 4" and "Part 7 Step 7: DORA metrics" from "Left as prompts".
 - [ ] T050 [P] Update the trigger table in `README.md` (rollback-drill, issue-to-intent, indicators) and the plays table rows for plays 01, 13 and 14
-- [ ] T051 [P] Update `SETUP.md`: the new labels come from bootstrap; intent PRs open as drafts and "Ready for review" starts CI; the repo setting "Allow GitHub Actions to create and approve pull requests" must be on (plan.md Lane 2); the drill needs two staging releases
+- [ ] T051 [P] Update `SETUP.md`: the new labels come from bootstrap; intent PRs open as drafts and "Ready for review" starts CI; the drill needs two staging releases
 - [ ] T052 [P] Check `NEXT.md` (no flags were added; note the four gaps closed) and skim the `LESSONS.md` headings for anything to add
 - [ ] T053 Run the local part of `specs/001-playbook-gaps/quickstart.md` and `make test`. Then run the `verifier` subagent on the branch before opening the PR.
 - [ ] T054 In the last PR, set `**Status**: Done` in `specs/001-playbook-gaps/spec.md` once all 16 `test_ac_*` files exist and `make acceptance` passes

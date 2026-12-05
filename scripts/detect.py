@@ -37,7 +37,7 @@ from typing import Any
 
 import yaml
 from gh_cli import Runner, find_or_open_issue, run
-from intent_pr import IntentSource, open_or_update_intent_pr, run_link
+from intent_pr import GhOutputError, IntentSource, open_or_update_intent_pr, run_link
 
 ROOT = Path(__file__).resolve().parents[1]
 ISSUE_TITLE = "Monitor: CI pass rate dropped"
@@ -166,7 +166,7 @@ def raise_alert(result: Result, config: dict[str, Any], runner: Runner = run) ->
         pr = open_or_update_intent_pr(
             intent, intent_draft(result, config, source, issue_url), runner
         )
-    except (subprocess.CalledProcessError, ValueError) as error:
+    except (subprocess.CalledProcessError, GhOutputError, ValueError, KeyError, TypeError) as error:
         detail = getattr(error, "stderr", None) or str(error)
         print(f"::warning::could not open the intent PR: {detail.strip()}")
         note = f"Could not open the intent PR ({detail.strip()[:300]}). See {source}."

@@ -189,7 +189,26 @@ the code that drifts from this plan.
 - Added `tests/acceptance/monitor_helpers.py` (shared fake-gh scenarios for AC-005…007).
 - Needs the repo setting "Allow GitHub Actions to create and approve pull requests"
   (Settings → Actions → General). Without it `gh pr create` fails and the alert issue
-  says so. Not set by `bootstrap.py`; lane 5 documents it.
+  says so. Draft PRs also need a public repo or a paid plan for private ones. Not set
+  by `bootstrap.py`; lane 5 should add both to SETUP.md (T051).
+- After the verifier pass:
+  - dedupe counts only PRs with `isCrossRepository == false`, so a fork PR reusing
+    `intent/…` is never commented on, linked, or handed to the 3σ prompt;
+  - the author's login never reaches the slug (re-slugged by `slug_for`, refused by
+    `validate`) and is also matched when spelled with spaces, dots or underscores;
+  - mentions are defused by turning `@` into a full-width `＠` instead of backticks
+    (R8): stray backticks can't undo it and it never lengthens the text, so a full
+    20,000-character body still fits;
+  - before deleting a stale branch it checks again for an open PR, and monitor.yml
+    has `concurrency: monitor`, so two runs never race (contracts/workflows.md);
+  - odd gh output exits 1 with "unexpected gh output" (publish) or is reported on the
+    alert issue (detect), never a traceback; the `Source:` line must match whole.
+- `contracts/cli.md` and `contracts/workflows.md` were synced in this lane.
+- Lane 3's publish job must check out the repo or set `GH_REPO`, since `gh api` fills
+  `{owner}/{repo}` from one of them. It must also pass the issue body through
+  `IntentSource.body` (`clip_body`), which `publish` does not do by itself.
+- Known behaviour: if the maintainer closes a monitor intent PR unmerged while the
+  breach goes on, the next daily run opens a new one (new dated slug).
 ### Lane 3
 ### Lane 4
 ### Lane 5

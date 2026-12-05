@@ -59,9 +59,13 @@ class Gh:
         issue_state: str = "OPEN",
         branch_exists: bool = False,
         failing: Sequence[tuple[str, ...]] = (),
+        later_prs: Sequence[dict[str, object]] | None = None,
+        issue_view_raw: str | None = None,
     ) -> None:
         self.open_prs, self.issue_state = list(open_prs), issue_state
         self.branch_exists = branch_exists
+        self.later_prs = None if later_prs is None else list(later_prs)
+        self.issue_view_raw = issue_view_raw
         self.failing = [tuple(f) for f in failing]
         self.calls: list[list[str]] = []
 
@@ -71,8 +75,12 @@ class Gh:
         if any(tuple(cmd[: len(f)]) == f for f in self.failing):
             raise subprocess.CalledProcessError(1, cmd, stderr="HTTP 502")
         if cmd[:3] == ["gh", "pr", "list"]:
-            return json.dumps(self.open_prs)
+            seen = len(self.named("pr", "list"))
+            prs = self.later_prs if self.later_prs is not None and seen > 1 else self.open_prs
+            return json.dumps([{"isCrossRepository": False} | pr for pr in prs])
         if cmd[:3] == ["gh", "issue", "view"]:
+            if self.issue_view_raw is not None:
+                return self.issue_view_raw
             return json.dumps({"state": self.issue_state, "title": "Faster builds",
                                "url": ISSUE_URL})  # fmt: skip
         if cmd[:3] == ["gh", "api", "repos/{owner}/{repo}/git/ref/heads/main"]:
@@ -238,18 +246,68 @@ def test_strip_author_is_case_insensitive_and_whole_word() -> None:
     assert intent_pr.strip_author(text, None) == text
 
 
+def test_strip_author_catches_spaced_and_dotted_spellings() -> None:
+    text = "From john doe, John_Doe, john.doe and @john-doe; not johnny-doe."
+    assert intent_pr.strip_author(text, "john-doe") == "From […], […], […] and […]; not johnny-doe."
+
+
 def test_defuse_mentions() -> None:
+    """R8: no `@name` is left that GitHub could render as a mention (lane 2 review L1)."""
     text = "cc @alice, @org/team, mail a@b.com, `@bob` already"
     assert intent_pr.defuse_mentions(text) == (
-        "cc `@alice`, `@org`/team, mail a@b.com, `@bob` already"
+        "cc \uff20alice, \uff20org/team, mail a@b.com, `\uff20bob` already"
     )
+
+
+@pytest.mark.parametrize("text", ["hi @alice` there", "`@alice and more", "`x @alice y`"])
+def test_defuse_mentions_survives_backticks(text: str) -> None:
+    defused = intent_pr.defuse_mentions(text)
+    assert "@alice" not in defused
+    assert intent_pr.MENTION_RE.search(defused) is None
+
+
+def test_defusing_never_grows_the_text() -> None:
+    """data-model.md IntentFile.content: room for a full 20,000-character body (review L2)."""
+    source = issue_source(body="@ab " * 5_000)
+    text = intent_pr.finalize(content(body=source.body), source)
+    intent_pr.validate(["intents/faster-builds.md"], "faster-builds", text, source)
+
+
+@pytest.mark.parametrize(
+    ("title", "author", "slug"),
+    [
+        ("Request from john doe", "john-doe", "request-from"),
+        ("alice: dark mode", "alice", "dark-mode"),
+        ("alice", "alice", "issue-12"),
+    ],
+)
+def test_slug_never_carries_the_author(title: str, author: str, slug: str) -> None:
+    """Q3 / FR-017: the committed path and PR body never hold the handle (review M1)."""
+    assert intent_pr.slug_for(issue_source(title=title, author=author)) == slug
+
+
+def test_validate_refuses_author_in_slug() -> None:
+    with pytest.raises(ValueError):
+        intent_pr.validate(
+            ["intents/alice-wants-dark-mode.md"],
+            "alice-wants-dark-mode",
+            content(),
+            issue_source(author="alice"),
+        )
+
+
+def test_source_line_must_match_whole_link() -> None:
+    """Nit: `Source: .../runs/999` must not satisfy the link `.../runs/99`."""
+    short = issue_source(link=ISSUE_URL[:-1])
+    with pytest.raises(ValueError):
+        intent_pr.validate(["intents/faster-builds.md"], "faster-builds", content(), short)
 
 
 def test_finalize_strips_defuses_and_adds_source() -> None:
     raw = content(body="octocat says @alice should fix it").replace(f"Source: {ISSUE_URL}\n", "")
     text = intent_pr.finalize(raw, issue_source(author="octocat"))
     assert "octocat" not in text.lower()
-    assert "`@alice`" in text
+    assert "\uff20alice" in text and "@alice" not in text
     assert f"Source: {ISSUE_URL}" in text
     intent_pr.validate(["intents/a.md"], "a", text, issue_source(author="octocat"))
 
@@ -283,6 +341,25 @@ def test_monitor_comments_on_the_open_pr() -> None:
     (comment,) = gh.named("pr", "comment")
     assert comment[3] == PR_URL and RUN_LINK in option(comment, "--body")
     assert gh.writes() == [] and gh.named("pr", "create") == []
+
+
+def test_fork_pr_on_the_same_branch_name_is_ignored() -> None:
+    """Review H1: a fork's PR from `intent/monitor-…` is not ours; open our own."""
+    gh = Gh(open_prs=[{"number": 9, "url": "https://fork/pull/9", "isCrossRepository": True}])
+    outcome = intent_pr.open_or_update_intent_pr(monitor_source(), content(source=RUN_LINK), gh)
+    assert outcome == f"opened {PR_URL}"
+    assert gh.named("pr", "comment") == []
+    (listing,) = gh.named("pr", "list")
+    assert "isCrossRepository" in option(listing, "--json")
+
+
+def test_pr_opened_meanwhile_stops_the_branch_delete() -> None:
+    """Review M2: re-check for an open PR before deleting a stale branch."""
+    gh = Gh(branch_exists=True, later_prs=[{"number": 8, "url": PR_URL}])
+    outcome = intent_pr.open_or_update_intent_pr(monitor_source(), content(source=RUN_LINK), gh)
+    assert outcome == f"commented {PR_URL}"
+    assert gh.named("api", "-X", "DELETE") == []
+    assert gh.named("pr", "create") == []
 
 
 def test_issue_with_open_pr_is_skipped() -> None:
@@ -392,6 +469,25 @@ def test_publish_closed_issue_exits_zero_and_pushes_nothing(tmp_path: Path) -> N
     gh = Gh(issue_state="CLOSED")
     assert publish(tmp_path, gh) == 0
     assert gh.writes() == [] and gh.named("pr", "create") == []
+
+
+@pytest.mark.parametrize("raw", ["", "[]", "not json"])
+def test_publish_odd_gh_output_exits_one(
+    tmp_path: Path, raw: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review L3: odd gh output fails cleanly, not with a traceback or "intent refused"."""
+    gh = Gh(issue_view_raw=raw)
+    assert publish(tmp_path, gh) == 1
+    out = capsys.readouterr().out
+    assert "unexpected gh output" in out and "intent refused" not in out
+    assert gh.writes() == []
+
+
+def test_publish_refuses_author_in_slug(tmp_path: Path) -> None:
+    gh = Gh()
+    files = {"intents/faster-builds.md": content()}
+    assert publish(tmp_path, gh, "--author", "faster", files=files) == 1
+    assert gh.writes() == []
 
 
 def test_publish_gh_failure_exits_one(tmp_path: Path) -> None:

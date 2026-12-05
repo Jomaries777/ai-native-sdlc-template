@@ -25,7 +25,7 @@ def scenario(
     recent_passes: int = 4, pr_open: bool = False, issue_open: bool = False
 ) -> list[dict[str, Any]]:
     """Rules for one monitor run. 4 of 5 is 2 sigma, 3 of 5 is 3 sigma."""
-    open_prs = [{"number": 8, "url": PR_URL}] if pr_open else []
+    open_prs = [{"number": 8, "url": PR_URL, "isCrossRepository": False}] if pr_open else []
     issues = [{"number": 7, "title": ISSUE_TITLE, "url": ISSUE_URL}] if issue_open else []
     return [
         {"match": ["run", "list"], "stdout": ci_runs(recent_passes)},
