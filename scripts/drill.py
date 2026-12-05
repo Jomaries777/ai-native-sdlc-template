@@ -153,8 +153,8 @@ def step(
              "-f", f"target={TARGET}", "-f", f"tag={tag}", "-f", f"drill_id={drill_id}"]
         )  # fmt: skip
         found = find_run(tag, drill_id, runner, sleep)
-    except subprocess.CalledProcessError as error:
-        print(f"::warning::drill step {drill_id} could not start or be found: {error}")
+    except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+        print(f"::warning::drill step {drill_id} could not start or be found: {error!r}")
         return False, None
     if found is None:
         print(f"::warning::rollback run for drill step {drill_id} never appeared")

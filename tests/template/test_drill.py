@@ -292,3 +292,13 @@ def test_repeat_failure_comments_on_the_open_alert(monkeypatch: pytest.MonkeyPat
     (comment,) = gh.made("gh", "issue", "comment")
     assert comment[3] == "u3"
     assert "actions/runs/5" in comment[comment.index("--body") + 1]
+
+
+@pytest.mark.parametrize("listing", ["not json", '[{"title": "no displayTitle"}]'])
+def test_step_fails_instead_of_raising_on_odd_gh_output(listing: str) -> None:
+    """Verifier re-check: gh exits 0 but prints something unexpected -> the step fails."""
+
+    def gh(cmd: Sequence[str]) -> str:
+        return listing if list(cmd[:3]) == ["gh", "run", "list"] else ""
+
+    assert drill.step("v1.0.0", "5-1-back", gh, no_sleep) == (False, None)
