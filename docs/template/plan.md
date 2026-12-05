@@ -305,3 +305,12 @@ three problems, each fixed with a failing test first, plus a new guard:
   principles, a table mapping each of the 16 plays to the files that carry
   it out, and a Mermaid flowchart of one feature from idea to production and
   back through the weekday monitor. The flowchart is rendered by GitHub.
+- **App names:** the agents' Apps are named `<username>-<agent>` (and the
+  shared one `<username>-agents`), so pushes and PRs show as, e.g.,
+  `jomaries777-claude[bot]` on PRs and comments (commits keep the lane's
+  author name). `scripts/setup_project.py` fills in the repo owner, opens the
+  organization's App page for an org's repo, warns past GitHub's
+  34-character name limit, and says how to reuse an App from another project.
+  The key `mv` in SETUP.md matches any capitalization (`*-claude.*`). The
+  guide in `docs/guide/` is the original source and keeps its `<you>-agents`
+  wording.

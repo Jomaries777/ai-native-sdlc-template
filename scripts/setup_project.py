@@ -43,6 +43,8 @@ SPECIFY_INSTALL = [
 BOOTSTRAP_BRANCH = "chore/bootstrap"
 DEPLOY_MARKER = "no deploy command configured yet"
 NEW_APP_URL = "https://github.com/settings/apps/new"
+ORG_APP_URL = "https://github.com/organizations/{org}/settings/apps/new"
+APP_NAME_LIMIT = 34  # GitHub's maximum App name length
 SEMGREP_URL = "https://semgrep.dev/login"
 DIGITS = re.compile(r"^[0-9]{1,20}$")
 HTTPS_URL = re.compile(r"^https://[^\s\"'<>]+$")
@@ -464,21 +466,32 @@ def run_agent_app(c: Context) -> None:
 def create_app(c: Context, agent: str | None) -> None:
     """Walk through creating one App and save its config; agent=None is the shared App."""
     project = c.project()
-    app_name = f"<you>-{agent}-agent" if agent else "<you>-agents"
+    # <owner>-<agent>, so its PRs show as e.g. jomaries777-claude[bot]. An org's repo
+    # gets an App owned by the org, so it can be installed there.
+    owner = c.full_name.split("/")[0] or "<username>"
+    in_org = bool(c.repo.get("isInOrganization"))
+    app_name = f"{owner}-{agent}" if agent else f"{owner}-agents"
     stem = f"agent-{agent}" if agent else "agent"
     c.ui.say(f"\n--- {app_name} ---")
-    c.ui.say("Create the App in your browser with these settings:")
+    if len(app_name) > APP_NAME_LIMIT:
+        c.ui.say(f"{app_name} is over GitHub's {APP_NAME_LIMIT} characters: use a shorter")
+        c.ui.say("prefix, such as your initials, and keep the -<agent> ending.")
+    c.ui.say(f"Already made {app_name} for another project? Then reuse it: on its page,")
+    c.ui.say("Install App -> the gear -> add this repo, and generate a new private key.")
+    c.ui.say("Otherwise, create the App in your browser with these settings:")
     for line in (
         f"  Name: {app_name}        Homepage URL: https://github.com/{c.full_name}",
         "  Webhook: untick Active",
         "  Repository permissions: Contents and Pull requests read/write; nothing else",
         "  Where can it be installed: Only on this account",
+        f"GitHub shows its PRs and comments as {app_name.lower()}[bot]. If someone else",
+        "already took the name, add a suffix; the bot is then named after that.",
         "Then: note the App ID, Generate a private key (.pem), and Install App on",
         "this repo only. The number at the end of the install page's URL is the",
         "installation ID.",
     ):
         c.ui.say(line)
-    c.ui.open_url(NEW_APP_URL)
+    c.ui.open_url(ORG_APP_URL.format(org=owner) if in_org else NEW_APP_URL)
 
     def number(value: str) -> str | None:
         return None if DIGITS.fullmatch(value) else "digits only"
@@ -509,7 +522,7 @@ def create_app(c: Context, agent: str | None) -> None:
     env = {"AGENT_BOT": agent or "", "AGENT_CONFIG": ""}
     token = c.shell.out(["uv", "run", "-q", "scripts/agent_token.py"], env=env)
     if token and token.startswith("ghs_"):
-        c.ui.say(f"Token check passed: {agent or 'the agents'} can push as {app_name}.")
+        c.ui.say(f"Token check passed: {agent or 'the agents'} can push with this App.")
     else:
         c.ui.say("Token check: could not get a token. Check the IDs and that the App is installed.")
 
@@ -679,7 +692,8 @@ def main(
         ui.say("\ngh isn't installed or logged in. Run: brew install gh && gh auth login")
         ui.say("then run setup again.")
         return 2
-    out = shell.out(["gh", "repo", "view", "--json", "nameWithOwner,visibility,isTemplate"])
+    fields = "nameWithOwner,visibility,isTemplate,isInOrganization"
+    out = shell.out(["gh", "repo", "view", "--json", fields])
     if out is None:
         ui.say("\nThis folder isn't a GitHub repo gh can see. Create yours from the template:")
         ui.say(f"  gh repo create <name> --template {TEMPLATE} --public --clone")

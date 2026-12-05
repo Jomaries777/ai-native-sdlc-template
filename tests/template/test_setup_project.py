@@ -424,6 +424,30 @@ def test_agent_app_writes_private_config(bootstrapped: Path, tmp_path: Path) -> 
     assert setup.check_agent_app(c)[0] == "done"
     assert "secretvalue" not in ui.text()
     assert "Require approvals" in ui.text()  # the App's PRs need your approval
+    assert "Name: me-agents " in ui.text()  # the shared App is <username>-agents
+
+
+def test_agent_app_for_an_organization_repo(bootstrapped: Path, tmp_path: Path) -> None:
+    """An org's repo gets an org App, created on the org's settings page."""
+    key = tmp_path / "key.pem"
+    key.write_text("k")
+    shell = FakeShell({"uv run -q scripts/agent_token.py": "ghs_x"})
+    ui = FakeUI(["", "1", "2", str(key)])
+    c = ctx(bootstrapped, shell, ui, nameWithOwner="acme/budget-cli", isInOrganization=True)
+    setup.run_agent_app(c)
+    assert "Name: acme-agents " in ui.text()
+    assert "(opening https://github.com/organizations/acme/settings/apps/new)" in ui.text()
+
+
+def test_agent_app_warns_about_long_names(bootstrapped: Path, tmp_path: Path) -> None:
+    """GitHub caps App names at 34 characters."""
+    key = tmp_path / "key.pem"
+    key.write_text("k")
+    shell = FakeShell({"uv run -q scripts/agent_token.py": "ghs_x"})
+    ui = FakeUI(["", "1", "2", str(key)])
+    owner = "a-rather-long-github-username"  # 29 characters, + "-agents" = 36
+    setup.run_agent_app(ctx(bootstrapped, shell, ui, nameWithOwner=f"{owner}/budget-cli"))
+    assert "34 characters" in ui.text()
 
 
 def test_agent_app_rejects_non_numeric_ids(bootstrapped: Path, tmp_path: Path) -> None:
@@ -469,7 +493,11 @@ def test_one_bot_per_agent(bootstrapped: Path, tmp_path: Path) -> None:
     assert junie["app_id"] == "3"
     assert (folder / "agent-junie.pem").read_text() == "junie"
     assert not (folder / "agent.json").exists()
-    assert "<you>-claude-agent" in ui.text()
+    assert "Name: me-claude " in ui.text()  # <username>-<agent>, shown as me-claude[bot]
+    assert "Name: me-junie " in ui.text()
+    assert "me-claude[bot]" in ui.text()
+    assert "reuse it" in ui.text()  # a second project adds this repo to the same App
+    assert "(opening https://github.com/settings/apps/new)" in ui.text()
     tested = [
         e for e, cmd in zip(shell.envs, shell.calls, strict=True) if "agent_token" in str(cmd)
     ]

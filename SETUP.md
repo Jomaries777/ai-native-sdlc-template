@@ -156,8 +156,12 @@ gh secret set SEMGREP_APP_TOKEN    # paste the token when asked
 
 Agent lanes push as a GitHub App you own, with 1-hour tokens, never as you.
 
-1. On GitHub: Settings → Developer settings → GitHub Apps → New GitHub App.
-   Name it `<you>-agents`, untick Webhook → Active, and give it **Contents**
+1. On GitHub: Settings → Developer settings → GitHub Apps → New GitHub App
+   (for a repo owned by an organization, use the organization's Settings →
+   Developer settings instead; you need to be an owner or App manager there).
+   Name it `<username>-agents` (e.g. `Jomaries777-agents`; at most 34
+   characters, so use a shorter prefix if yours is long), untick Webhook →
+   Active, and give it **Contents**
    and **Pull requests** read/write only. Create it, note the **App ID**,
    generate a private key (`.pem`), then install it on this repo only. The
    number at the end of the install page's URL is the **installation ID**.
@@ -166,7 +170,7 @@ Agent lanes push as a GitHub App you own, with 1-hour tokens, never as you.
 ```bash
 NAME=$(basename "$(git rev-parse --show-toplevel)")
 mkdir -p ~/.config/"$NAME"
-mv ~/Downloads/<you>-agents.*.private-key.pem ~/.config/"$NAME"/agent.pem
+mv ~/Downloads/*-agents.*.private-key.pem ~/.config/"$NAME"/agent.pem
 chmod 600 ~/.config/"$NAME"/agent.pem
 cat > ~/.config/"$NAME"/agent.json <<EOF
 { "app_id": "<APP_ID>", "installation_id": "<INSTALLATION_ID>",
@@ -182,18 +186,26 @@ uv run -q scripts/agent_token.py | cut -c1-4
 
 Never commit either file; gitleaks blocks the key if you try.
 
+**Second project?** App names are unique across GitHub, so reuse the Apps you
+already made: on each App's page, Install App → the gear → add the new repo,
+then generate a new private key and save it as above. The App ID and
+installation ID stay the same. Add a suffix to a name only if someone else
+already took it; the bot is then named after the new name.
+
 **One bot per agent (optional).** With one shared App, every agent's PRs show
 the same bot, and commits tell agents apart only by author name. Instead, you
-can give each agent its own App, so GitHub shows `<you>-claude-agent[bot]`,
-`<you>-antigravity-agent[bot]` and so on, and you can revoke one without the
-others. Create one App per agent with the same settings as above, then save
-each one under the agent's name:
+can give each agent its own App named `<username>-<agent>`: `Jomaries777-claude`,
+`Jomaries777-antigravity`, `Jomaries777-junie`. GitHub then shows each agent's
+PRs and comments as its own bot, e.g. `jomaries777-claude[bot]` (GitHub
+lowercases the name), and you can revoke one without the others. Create one
+App per agent with the same settings as above, then save each one under the
+agent's name:
 
 ```bash
 NAME=$(basename "$(git rev-parse --show-toplevel)")
 AGENT_BOT=claude                         # then antigravity, then junie
 mkdir -p ~/.config/"$NAME"
-mv ~/Downloads/<you>-$AGENT_BOT-agent.*.private-key.pem ~/.config/"$NAME"/agent-$AGENT_BOT.pem
+mv ~/Downloads/*-$AGENT_BOT.*.private-key.pem ~/.config/"$NAME"/agent-$AGENT_BOT.pem
 chmod 600 ~/.config/"$NAME"/agent-$AGENT_BOT.pem
 cat > ~/.config/"$NAME"/agent-$AGENT_BOT.json <<EOF
 { "app_id": "<APP_ID>", "installation_id": "<INSTALLATION_ID>",
