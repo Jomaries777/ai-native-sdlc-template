@@ -41,7 +41,7 @@ def test_draft_job_is_read_only() -> None:
 def test_claude_is_sandboxed_and_optional() -> None:
     step = claude()
     args = step["with"]["claude_args"]
-    assert '--allowedTools "Read,Write(intents/**),Edit(intents/**)"' in args
+    assert "Write(intents/**),Edit(intents/**)" in args  # Read scoping: see below
     assert "Bash" not in args
     assert step["continue-on-error"] is True
     assert "env.HAS_TOKEN == 'true'" in step["if"]
@@ -100,3 +100,44 @@ def test_checkouts_drop_credentials() -> None:
         for step in job["steps"]:
             if "actions/checkout" in step.get("uses", ""):
                 assert step["with"]["persist-credentials"] is False
+
+
+def test_claude_reads_only_what_it_needs() -> None:
+    """Review H1/M3: no reading the runner (e.g. /proc/self/environ), no project hooks or MCP."""
+    args = claude()["with"]["claude_args"]
+    tools = re.search(r'--allowedTools "([^"]+)"', args)
+    assert tools
+    allowed = tools.group(1).split(",")
+    assert "Read" not in allowed  # Read is scoped, never bare
+    assert {t for t in allowed if t.startswith("Read(")} == {
+        "Read(intents/**)",
+        "Read(.claude/skills/write-intent/**)",
+        "Read(/${{ runner.temp }}/intent/**)",
+    }
+    assert "--setting-sources user" in args
+    assert "--strict-mcp-config" in args
+
+
+def test_claude_step_has_its_own_timeout() -> None:
+    """Review M2: a stuck Claude step must leave time for the fill fallback."""
+    assert claude()["timeout-minutes"] <= 5
+    assert workflow()["jobs"]["draft"]["timeout-minutes"] >= claude()["timeout-minutes"] + 5
+
+
+def test_gh_token_only_where_gh_runs() -> None:
+    """Review H1: the Claude step's environment carries no GH_TOKEN."""
+    job = workflow()["jobs"]["draft"]
+    assert "GH_TOKEN" not in job["env"]
+    issue = next(s for s in job["steps"] if s.get("id") == "issue")
+    assert issue["env"]["GH_TOKEN"] == "${{ github.token }}"  # noqa: S105 (an expression, not a secret)
+
+
+def test_check_runs_between_claude_and_fill() -> None:
+    """Review M1: a draft publish would refuse is discarded, so the fill still runs."""
+    draft = steps("draft")
+    names = [s.get("uses", s.get("run", "")) for s in draft]
+    check = next(s for s in draft if "issue_intent.py check" in s.get("run", ""))
+    fill = next(s for s in draft if "issue_intent.py fill" in s.get("run", ""))
+    claude_at = next(i for i, n in enumerate(names) if "claude-code-action" in n)
+    assert claude_at < names.index(check["run"]) < names.index(fill["run"])
+    assert check["if"] == "steps.issue.outputs.skip == 'false'"

@@ -101,6 +101,12 @@ class Chain:
         self.steps["fill"] = result = self.script("issue_intent.py", *args)
         return result
 
+    def check(self) -> subprocess.CompletedProcess[str]:
+        args = ["check", "--slug", self.outputs["slug"], "--link", self.outputs["link"],
+                "--author", self.outputs["author"]]  # fmt: skip
+        self.steps["check"] = result = self.script("issue_intent.py", *args)
+        return result
+
     def collect(self) -> subprocess.CompletedProcess[str]:
         args = ["collect", "--out", str(self.draft)]
         self.steps["collect"] = result = self.script("issue_intent.py", *args)
@@ -114,14 +120,22 @@ class Chain:
         return result
 
     def run(
-        self, drafter: Callable[[Path], None] | None = None
+        self, drafter: Callable[[Path], None] | None = None, draft_check: bool = False
     ) -> subprocess.CompletedProcess[str]:
-        """The whole workflow; `drafter` stands in for Claude, writing into the checkout."""
+        """The whole workflow; `drafter` stands in for Claude, writing into the checkout.
+
+        `draft_check` runs the draft job's check step after the drafter. Off, it is a
+        check that was bypassed or broken, so `publish` alone must hold the line.
+        """
         last = self.from_issue()
         if last.returncode or self.outputs.get("skip") != "false":
             return last
         if drafter:
             drafter(self.work)
+        if draft_check:
+            last = self.check()
+            if last.returncode:
+                return last
         if not (self.work / "intents" / f"{self.outputs['slug']}.md").exists():
             last = self.fill()
             if last.returncode:

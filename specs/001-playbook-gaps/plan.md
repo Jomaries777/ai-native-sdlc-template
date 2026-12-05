@@ -233,8 +233,31 @@ the code that drifts from this plan.
   (R2). Which path ran is checked live in T055.
 - Added `tests/acceptance/issue_helpers.py`: the chain from-issue → (drafter) → fill →
   collect → publish, run from outside against the fake `gh`.
-- All three scripts run with `python3` (stdlib only), like the drill; `GH_REPO` is set
-  in both jobs, as the Lane 2 notes require.
+- All the scripts run with `python3` (stdlib only), like the drill; `GH_REPO` is set
+  wherever `gh` runs, as the Lane 2 notes require.
+- After the verifier pass:
+  - Claude's `Read` is scoped to the issue file, the write-intent skill and `intents/**`
+    (it could otherwise read `/proc/self/environ` and paste the Claude token into a
+    public artifact or PR); `--setting-sources user --strict-mcp-config` keeps the
+    repo's PostToolUse hooks and MCP servers out of the sandbox; `GH_TOKEN` lives only
+    on the `from-issue` step. contracts/workflows.md updated (it pinned a bare `Read`).
+  - New `check` subcommand and step between Claude and `fill`: unless the whole change
+    is one `intents/<slug>.md` that publish would accept, it resets the checkout, so
+    `fill` runs. A bad or hijacked draft never blocks the PR or reaches the artifact.
+  - `intent_pr.validate` (lane 2 file) refuses secret-shaped text (GitHub tokens,
+    `sk-ant-…`, private keys), in both `check` and `publish`.
+  - The Claude step has `timeout-minutes: 5` (job 15), so a stuck run leaves time for
+    the fill; `continue-on-error` does not cover a job timeout.
+  - `collect` refuses links (upload-artifact follows them) and lists both paths of a
+    rename; outputs refuse line breaks; an odd actor name is never echoed.
+- Known, by design: the issue text is read when the job runs, not when the label was
+  added, so the author can edit it in between. The draft PR review is the real gate.
+- Open for the maintainer (spec-policy Escalate): `fill` quotes the whole issue body,
+  so other people's handles (defused), names or emails in it reach the repo. FR-017
+  says "or other personal data"; AC-016 only covers the author's handle.
+- To check live in T055: `--setting-sources` and `--strict-mcp-config` are honoured by
+  the pinned claude-code-action, and the absolute `Read(//…)` rule lets Claude read
+  the issue file.
 ### Lane 4
 ### Lane 5
 

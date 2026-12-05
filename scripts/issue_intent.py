@@ -12,10 +12,15 @@ no AI) is the only step that writes to GitHub.
     issue_intent.py fill --source DIR/issue.md --slug SLUG --link URL
         No-AI drafter: intents/<slug>.md in the write-intent template, the issue
         body quoted under Problem (used when Claude is absent or fails).
+    issue_intent.py check --slug SLUG --link URL [--author LOGIN]
+        Keeps the drafter's work only if the whole change is one intents/<slug>.md
+        that publish would accept (headings, size, no secret, no link). Anything
+        else is discarded (git reset + clean), so the no-AI fill runs instead and a
+        bad or hijacked draft is never uploaded. Outputs kept=true|false.
     issue_intent.py collect --out DIR
         Copies every file the drafter changed in the checkout (hidden, deleted and
-        linked ones included) into DIR, so publish sees and refuses anything other
-        than the one intent file (AC-011).
+        ones included) into DIR, so publish sees and refuses anything other than
+        the one intent file (AC-011). A link is refused: upload-artifact follows it.
 
 Exit 0 (done or skipped), 1 (gh or the drafter failed), 2 (bad arguments).
 """
@@ -38,10 +43,13 @@ from intent_pr import (
     GhOutputError,
     IntentSource,
     branch_for,
+    check_paths,
     defuse_mentions,
+    finalize,
     open_pr_url,
     slug_for,
     strip_author,
+    validate,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,7 +100,8 @@ def parse_issue_markdown(text: str) -> tuple[str, str]:
 def from_issue(number: int, actor: str, out: Path, runner: Runner) -> dict[str, str]:
     """Write out/issue.md and return the outputs; {"skip": "true"} when skipping."""
     if not can_trigger(actor, runner):
-        print(f"::notice::{actor} cannot trigger intents (needs write access); ignored")
+        who = actor if ACTOR_RE.fullmatch(actor) else "the labelling account"
+        print(f"::notice::{who} cannot trigger intents (needs write access); ignored")
         return {"skip": "true"}
     issue = read_issue(number, runner)
     if "pull_request" in issue:
@@ -184,9 +193,10 @@ def changed_paths(cwd: Path) -> list[tuple[str, str]]:
         if not entry:
             continue
         status, path = entry[:2], entry[3:]
-        if status[0] in "RC":
-            i += 1  # the original path follows a rename or copy
         changes.append((status, path))
+        if status[0] in "RC" and i < len(entries):
+            changes.append(("D ", entries[i]))  # the original path follows; it changed too
+            i += 1
     return changes
 
 
@@ -198,11 +208,40 @@ def collect(cwd: Path, out: Path) -> list[str]:
         if "D" in status:
             dst.write_text("")  # a deletion still counts as a changed path
         elif src.is_symlink():
-            os.symlink(os.readlink(src), dst)
+            raise ValueError(f"{path} is a link; upload-artifact would follow it")
         else:
             shutil.copy2(src, dst)
         paths.append(path)
     return paths
+
+
+def reset(cwd: Path) -> None:
+    """Back to the checkout as it was: tracked edits undone, new files removed."""
+    subprocess.run(["git", "reset", "-q", "--hard"], cwd=cwd, check=True)
+    subprocess.run(["git", "clean", "-fdq"], cwd=cwd, check=True)
+
+
+def check(slug: str, link: str, author: str | None, cwd: Path) -> bool:
+    """Keep the draft only if the whole change is one intent file publish would accept."""
+    paths = [path for _, path in changed_paths(cwd)]
+    if not paths:
+        print("::notice::nothing drafted; the template fill will run")
+        return False
+    try:
+        number = link.rstrip("/").rsplit("/", 1)[-1]
+        source = IntentSource("issue", int(number) if number.isdigit() else 0, "", link,
+                              author=author or None)  # fmt: skip
+        check_paths(paths, slug)
+        target = cwd / "intents" / f"{slug}.md"
+        if target.is_symlink():
+            raise ValueError(f"intents/{slug}.md is a link")
+        validate(paths, slug, finalize(target.read_text(), source), source)
+    except (ValueError, OSError) as error:
+        print(f"::warning::draft discarded, the template fill will run instead: {error}")
+        reset(cwd)
+        return False
+    print(f"draft kept: intents/{slug}.md")
+    return True
 
 
 def outside(path: Path, root: Path) -> bool:
@@ -220,6 +259,10 @@ def parse(argv: Sequence[str] | None, cwd: Path) -> argparse.Namespace:
     filler.add_argument("--source", type=Path, required=True)
     filler.add_argument("--slug", required=True)
     filler.add_argument("--link", required=True)
+    checker = sub.add_parser("check", help="keep the draft only if publish would accept it")
+    checker.add_argument("--slug", required=True)
+    checker.add_argument("--link", required=True)
+    checker.add_argument("--author")
     collector = sub.add_parser("collect", help="copy every changed file into DIR")
     collector.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -228,7 +271,7 @@ def parse(argv: Sequence[str] | None, cwd: Path) -> argparse.Namespace:
             parser.error("--number must be an issue number")
         if not outside(args.out, ROOT):
             parser.error("--out must be outside the checkout (the issue text is data)")
-    elif args.command == "fill":
+    elif args.command in ("fill", "check"):
         if not SLUG_RE.fullmatch(args.slug) or len(args.slug) > 60:
             parser.error(f"--slug must match {SLUG_RE.pattern}, at most 60 characters")
     elif not outside(args.out, cwd):
@@ -238,6 +281,8 @@ def parse(argv: Sequence[str] | None, cwd: Path) -> argparse.Namespace:
 
 def write_outputs(values: dict[str, str]) -> None:
     path = os.environ.get("GITHUB_OUTPUT")
+    if any("\n" in v or "\r" in v for v in [*values, *values.values()]):
+        raise ValueError("an output value holds a line break")
     if path:
         with Path(path).open("a") as out:
             out.writelines(f"{key}={value}\n" for key, value in values.items())
@@ -251,6 +296,9 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run, cwd: Path | No
             write_outputs(from_issue(args.number, args.actor, args.out, runner))
         elif args.command == "fill":
             fill(args.source, args.slug, args.link, cwd)
+        elif args.command == "check":
+            kept = check(args.slug, args.link, args.author, cwd)
+            write_outputs({"kept": "true" if kept else "false"})
         else:
             paths = collect(cwd, args.out)
             if not paths:

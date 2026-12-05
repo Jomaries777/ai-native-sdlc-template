@@ -533,3 +533,21 @@ def test_publish_bad_arguments_exit_two(argv: list[str]) -> None:
         intent_pr.main(argv, runner=gh)
     assert stop.value.code == 2
     assert gh.calls == []
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "ghp_" + "A" * 36,
+        "ghs_" + "b" * 36,
+        "github_pat_" + "C" * 40,
+        "sk-ant-oat01-" + "d" * 40,
+        "-----BEGIN OPENSSH PRIVATE KEY-----",
+    ],
+)
+def test_secret_shaped_text_is_refused(secret: str) -> None:
+    """Lane 3 review H1: a hijacked drafter must not publish a token it read."""
+    with pytest.raises(ValueError, match="secret"):
+        intent_pr.validate(
+            ["intents/faster-builds.md"], "faster-builds", content(body=secret), issue_source()
+        )

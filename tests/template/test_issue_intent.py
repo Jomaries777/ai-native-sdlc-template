@@ -264,16 +264,100 @@ def test_collect_copies_every_change_including_hidden_and_deleted(
     (repo / ".github/workflows/ci.yml").write_text("on: push\n")
     (repo / "README.md").write_text("changed\n")
     (repo / "old.txt").unlink()
-    (repo / "intents/link.md").symlink_to(repo / "README.md")
     out = tmp_path / "draft"
     assert issue_intent.main(["collect", "--out", str(out)], cwd=repo) == 0
     got = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if not p.is_dir())
-    assert got == [".github/workflows/ci.yml", "README.md", "intents/a.md", "intents/link.md",
-                   "old.txt"]  # fmt: skip
-    assert (out / "intents/link.md").is_symlink()
+    assert got == [".github/workflows/ci.yml", "README.md", "intents/a.md", "old.txt"]
     with pytest.raises(ValueError):
         intent_pr.check_paths(list(intent_pr.collect(out)), "a")
 
 
 def test_collect_with_nothing_drafted_fails(repo: Path, tmp_path: Path) -> None:
     assert issue_intent.main(["collect", "--out", str(tmp_path / "draft")], cwd=repo) == 1
+
+
+# check: the draft job keeps a draft only if it is one valid intent file (review H1, M1) --
+
+
+def run_check(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[int, str]:
+    output = tmp_path / "check-output"
+    output.write_text("")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    args = ["check", "--slug", "faster-builds", "--link", ISSUE_URL, "--author", "octo-someone"]
+    code = issue_intent.main(args, cwd=repo)
+    return code, output.read_text()
+
+
+def good_draft() -> str:
+    return issue_intent.fill_text("Faster builds", "Builds are slow.", ISSUE_URL)
+
+
+def test_check_keeps_one_valid_draft(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / "intents").mkdir()
+    (repo / "intents/faster-builds.md").write_text(good_draft())
+    code, out = run_check(repo, tmp_path, monkeypatch)
+    assert (code, out) == (0, "kept=true\n")
+    assert (repo / "intents/faster-builds.md").exists()
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        lambda r: (r / "intents/faster-builds.md").write_text(
+            good_draft().replace("## Users and systems affected", "## Users and Systems Affected")
+        ),
+        lambda r: (r / "intents/faster-builds.md").write_text(good_draft() + "x" * 25_000),
+        lambda r: (r / "intents/faster-builds.md").write_text(
+            good_draft() + "\nghs_" + "a" * 36 + "\n"
+        ),
+        lambda r: (r / "intents/other.md").write_text(good_draft()),
+        lambda r: (r / "README.md").write_text("reformatted by a hook\n"),
+        lambda r: (
+            (r / "intents/faster-builds.md").unlink()
+            or (r / "intents/faster-builds.md").symlink_to(r / "README.md")
+        ),
+    ],
+    ids=["heading-case", "too-long", "secret", "extra-intent", "tracked-edit", "link"],
+)
+def test_check_discards_anything_else(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, spoil: object
+) -> None:
+    (repo / "intents").mkdir()
+    (repo / "intents/faster-builds.md").write_text(good_draft())
+    spoil(repo)  # type: ignore[operator]
+    code, out = run_check(repo, tmp_path, monkeypatch)
+    assert (code, out) == (0, "kept=false\n")
+    assert issue_intent.changed_paths(repo) == []  # back to the checkout as it was
+
+
+def test_check_with_nothing_drafted(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert run_check(repo, tmp_path, monkeypatch) == (0, "kept=false\n")
+
+
+def test_collect_refuses_links(repo: Path, tmp_path: Path) -> None:
+    """Review L1: upload-artifact would follow a link; refuse it before upload."""
+    (repo / "intents").mkdir()
+    (repo / "intents/a.md").symlink_to("/etc/hostname")
+    assert issue_intent.main(["collect", "--out", str(tmp_path / "draft")], cwd=repo) == 1
+
+
+def test_renames_report_both_paths(repo: Path) -> None:
+    (repo / "intents").mkdir()
+    git(repo, "mv", "README.md", "intents/x.md")
+    assert sorted(p for _, p in issue_intent.changed_paths(repo)) == ["README.md", "intents/x.md"]
+
+
+def test_outputs_refuse_newlines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    with pytest.raises(ValueError):
+        issue_intent.write_outputs({"link": "https://x\nskip=false"})
+
+
+def test_odd_actor_is_not_echoed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    outcome = issue_intent.from_issue(12, "evil\n::error::x", tmp_path / "x", Gh())
+    assert outcome == {"skip": "true"}
+    assert "evil" not in capsys.readouterr().out

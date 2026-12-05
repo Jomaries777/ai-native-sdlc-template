@@ -54,6 +54,10 @@ HEADINGS = (
 MENTION_RE = re.compile(r"(?<!\w)@(?=[A-Za-z0-9])")  # `@name`, but not `a@b.com`
 SAFE_AT = "\uff20"  # full-width at sign: reads the same, never a mention, same length
 REDACTED = "[…]"
+SECRET_RE = re.compile(  # tokens a hijacked drafter could have read (lane 3 review H1)
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,})"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+)
 API = "repos/{owner}/{repo}"  # gh fills these from GH_REPO or the checkout
 
 Kind = Literal["issue", "monitor"]
@@ -197,6 +201,8 @@ def validate(paths: Sequence[str], slug: str, content: str, source: IntentSource
         raise ValueError("the author's login is still in the intent")
     if MENTION_RE.search(content):
         raise ValueError("a live @mention is still in the intent")
+    if SECRET_RE.search(content):
+        raise ValueError("the intent holds something shaped like a secret (token or key)")
 
 
 def pr_body(path: str, source: IntentSource) -> str:
