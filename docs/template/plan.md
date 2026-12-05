@@ -263,3 +263,13 @@ three problems, each fixed with a failing test first, plus a new guard:
   project-folder commits use `git -c user.name=antigravity-agent`, never
   `git config`, so your own commits keep your name. Spec branches commit even
   though `make test` reports the not-yet-written acceptance tests.
+- **Part B as numbered steps:** Part B is now steps 1-13 in the order you do
+  them. Each step lists, in sequence, the prompt to paste, the command to run
+  and what you decide. Lane checks happen inside each lane's folder, because
+  its branch is checked out there: Prompt 15 (verifier) and Prompt 16 run in a
+  fresh session in that folder, one lane at a time. From the project folder
+  on `main`, the guard would block the lane push and the verifier would diff
+  `main` against itself. Prompt 16 now handles one lane; the plan.md fold
+  moved to a new Prompt 17 (step 12). Prompt 9 commits Lane 0 as
+  claude-agent with `git -c`, never `git config`. The intent-to-spec shortcut
+  checks out the draft spec PR and still does clarify, plan and tasks.
