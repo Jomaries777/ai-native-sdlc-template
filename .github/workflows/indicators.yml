@@ -1,0 +1,31 @@
+name: indicators
+# Weekly indicators report (spec 001-playbook-gaps, US4, guide Part 8 Gap 4).
+# scripts/indicators.py fills six rows (Plan, Design, PR, CI, deploy, incident)
+# for the Sat..Fri week ending the day before the run, opens this week's
+# `indicators` issue and closes the older ones. Plan and Design read the specs/ history, so the full git
+# history is checked out.
+on:
+  schedule:
+    - cron: "0 2 * * 6"   # Saturdays 10:00 Asia/Manila
+  workflow_dispatch:
+concurrency:
+  group: indicators
+  cancel-in-progress: false
+permissions:
+  contents: read
+  issues: write           # open this week's report, close older ones
+  actions: read           # gh run list (CI and deploy rows)
+  pull-requests: read     # gh pr list (PR row)
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 scripts/indicators.py
