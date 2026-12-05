@@ -300,3 +300,8 @@ three problems, each fixed with a failing test first, plus a new guard:
   tasks.md, and still fails lane PRs before the last one). No workflow or
   ruleset change was needed. The reproduction test clears `GITHUB_REF_TYPE`
   from when the tag-only design was still open; the gate never reads it.
+- **README introduction:** the README now opens with "About this template":
+  what it is and who it's for, who does what, the playbook's seven
+  principles, a table mapping each of the 16 plays to the files that carry
+  it out, and a Mermaid flowchart of one feature from idea to production and
+  back through the weekday monitor. The flowchart is rendered by GitHub.

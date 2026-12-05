@@ -1,21 +1,165 @@
 # ai-native-sdlc-template
 
-A GitHub template for solo, weekend Python projects built with an AI-native
-SDLC: Spec Kit writes specs, Claude Code and Antigravity build in parallel
-lanes, and you own three gates:
+A GitHub template for building Python projects on weekends, alone, with AI
+agents doing most of the work. You decide what to build and approve the
+result. Antigravity and Spec Kit turn your idea into a spec and plan, Claude
+Code builds it in parallel lanes, and GitHub Actions checks every change.
+Nothing reaches `main` or production without you.
 
-1. **Gate 1:** you approve the spec and plan (by merging the spec PR).
-2. **Gate 2:** you merge each code PR.
-3. **Gate 3:** you push the release tag.
-
-Agents do everything else, inside guardrails that run on every edit, commit
-and pull request.
-
+- [About this template](#about-this-template)
+  - [Who does what](#who-does-what)
+  - [Principles](#principles)
+  - [The playbook](#the-playbook)
+  - [End-to-end flow](#end-to-end-flow)
 - [Part A: Set up a new project](#part-a-set-up-a-new-project) (details in [SETUP.md](SETUP.md))
 - [Part B: Build a feature, step by step](#part-b-build-a-feature-step-by-step)
 - [Part C: Other prompts](#part-c-other-prompts)
 - [Part D: Everyday commands](#part-d-everyday-commands)
 - [What's inside](#whats-inside)
+
+---
+
+## About this template
+
+This repo packages the
+[Weekend AI-native SDLC guide](docs/guide/weekend-ai-native-sdlc-guide.md) as
+a ready-to-use project: every rule, hook, workflow and prompt from the guide
+is already in place, so a new project starts with the guardrails on. It is
+for a solo developer with a few hours each weekend who wants agents to write
+the code but not to make the decisions.
+
+You own three gates, and agents do everything else inside guardrails that
+run on every edit, commit and pull request:
+
+1. **Gate 1:** you approve the spec and plan (by merging the spec PR).
+2. **Gate 2:** you merge each code PR.
+3. **Gate 3:** you push the release tag.
+
+### Who does what
+
+| Who | Does |
+| --- | --- |
+| **You** | Describe the idea, answer questions, read diffs in PyCharm, and pass the three gates. You are the only one who merges or releases. |
+| **Antigravity** | Writes the intent, spec, plan and tasks with Spec Kit, and builds overflow lanes. |
+| **Claude Code** | Reviews the plan, then builds in up to three parallel lanes, each in its own git worktree. Also cross-checks lanes with its `verifier` subagent. |
+| **Junie** | Optional bulk mechanical work in its own lane: tests for merged code, docstrings, type hints. |
+| **GitHub Actions** | Runs the same checks on every PR whoever wrote it, Claude's PR review, releases, and the weekday monitors. |
+
+### Principles
+
+The template follows the seven principles of the AI-native SDLC playbook:
+
+1. **The loop.** Each stage commits what the next one reads: intent → spec →
+   plan → tasks → code → monitor findings → the next intent.
+2. **Commits are the audit trail.** Every agent commits under its own name
+   with a `Model:` trailer, and pushes as its own GitHub App bot with
+   short-lived tokens, never as you.
+3. **Humans own judgment.** Agents propose; you decide at the three gates.
+4. **Agents act up to the production gate, not past it.** They open PRs and
+   can deploy to staging. Production changes only when you push a tag, and
+   an agent's rollback asks you first.
+5. **Advisory skills, deterministic hooks.** Skills tell agents how to work;
+   hooks, pre-commit and CI enforce the rules whether or not an agent
+   listened.
+6. **Detection is deterministic; models act on results.** A versioned script
+   decides when something is wrong, and Claude acts only above a threshold,
+   through a pre-approved runbook.
+7. **One source of truth per artifact.** Intent, spec, plan, rules, prompts
+   and lessons all live in the repo, reviewed like code.
+
+### The playbook
+
+The guide maps every step to one of the playbook's 16 plays. With all of it
+in place, 61 of the playbook's 68 items are met, 3 partly and 4 don't apply
+to a solo developer (see the guide's
+[compliance matrix](docs/guide/weekend-ai-native-sdlc-guide.md#playbook-compliance-matrix)).
+Here is where each play lives in this template:
+
+| Stage | Play | In this template |
+| --- | --- | --- |
+| Plan | 01 Capture the intent | `write-intent` skill writes `intents/<slug>.md`; you correct it before it's committed |
+| Design | 02 Spec from the intent | Spec Kit `/speckit-specify` and `/speckit-clarify`, the `spec-policy` skill, an ID and test for every acceptance criterion, at least one `[abuse]` case, UI mocks, and `intent-to-spec.yml` |
+| Build | 03 Plan before code | `/speckit-plan` with rejected alternatives, Claude's plan-mode review, and a pre-commit hook that keeps `plan.md` in sync with the code |
+| Build | 04 Auto mode once guardrails hold | Turn it on once the hooks and checks below are green |
+| Build | 05 A short, living `CLAUDE.md` | Commands, workflow and a "Known pitfalls" list that grows each time an agent repeats a mistake |
+| Build | 06 Skills for repeat work | `.agents/skills/`, shared by Claude Code and Antigravity |
+| Build | 07 Hooks as guardrails | `.claude/hooks/guard.py` (no pushes to `main`, force pushes, tags or deploys; no edits to `.env*`, workflows or `uv.lock`) and pre-commit (ruff, gitleaks, plan-sync) |
+| Build | 08 Subagents and parallel sessions | Lanes in git worktrees, the `verifier` subagent, and one GitHub App bot per agent |
+| Test | 09 Tests agents can run | `make test` (lint, unit with 80% coverage, acceptance), one acceptance test per criterion, failing test first for bugs, a screenshot gate for UI |
+| Test | 10 Evals | `evals/` (task and security evals) run by `evals.yml` weekly and whenever agent config changes |
+| Deploy | 11 AI code review | `claude-review.yml` reviews every PR against `REVIEW.md`; `@claude` applies fixes |
+| Deploy | 12 Approvals that explain themselves | Hooks and the `main` ruleset say why they block and what to do instead |
+| Deploy | 13 Agents in the pipeline | Read-only CI triage, agent changes only as PRs, deploy and rollback as MCP tools, tag-only releases that build once, smoke-test, roll back, and respect a release window |
+| Maintain | 14 Monitoring | `monitor.yml`, `scripts/detect.py` and `bands.yaml`: 1σ logs, 2σ opens an intent issue, 3σ runs a runbook from `runbooks/` |
+| Maintain | 15 Security scanning | `make security` (pip-audit, bandit, Semgrep), CodeQL, Dependabot, security evals, optional Aikido on staging |
+| Maintain | 16 Incidents and lessons | `LESSONS.md` post-mortems, an eval for every incident, and CI triage comments |
+
+### End-to-end flow
+
+One feature, from idea to production and back. Hexagons are your gates;
+dotted lines are automatic.
+
+```mermaid
+flowchart TD
+    idea(["Your idea"])
+
+    subgraph plan["1 · Plan and design (Antigravity + Spec Kit)"]
+        intent["Intent<br/>intents/slug.md"]
+        spec["Spec + clarify<br/>spec.md with AC-NNN and [abuse]"]
+        planmd["Plan<br/>plan.md"]
+        tasks["Tasks, lanes, analyze<br/>tasks.md"]
+        intent --> spec --> planmd --> tasks
+    end
+
+    gate1{{"Gate 1<br/>you merge the spec PR"}}
+    review["Plan review<br/>Claude Code in plan mode"]
+
+    subgraph build["2 · Parallel build (git worktrees)"]
+        lane0["Lane 0: shared code<br/>Claude Code, lands first"]
+        lanes["Lanes 1-3: Claude Code<br/>Lane 4: Antigravity overflow"]
+        verify["Cross-check each lane<br/>verifier subagent"]
+        lane0 --> lanes --> verify
+    end
+
+    guard["Guardrails on every edit and commit<br/>hooks, pre-commit, gitleaks"]
+
+    subgraph checks["3 · PR checks (GitHub Actions)"]
+        ci["lint, then unit + security,<br/>then acceptance"]
+        aireview["Claude PR review<br/>against REVIEW.md"]
+        ui["UI screenshot gate"]
+    end
+
+    gate2{{"Gate 2<br/>you merge each PR"}}
+    gate3{{"Gate 3<br/>you push the release tag"}}
+
+    subgraph release["4 · Release"]
+        buildonce["Build the wheel once"]
+        deploy["Deploy that file, smoke test"]
+        rollback["Roll back to the previous tag"]
+        buildonce --> deploy
+        deploy -. smoke test fails .-> rollback
+    end
+
+    subgraph week["5 · Weekdays, while you're away"]
+        monitor["Monitor: detect.py and bands.yaml<br/>1σ log · 2σ issue · 3σ runbook"]
+        evals["Evals, Dependabot,<br/>security scans, CI triage"]
+    end
+
+    idea --> intent
+    tasks --> gate1 --> review --> lane0
+    guard -.- build
+    verify --> ci & aireview & ui
+    ci & aireview & ui --> gate2
+    gate2 -->|next lane| lanes
+    gate2 -->|all lanes merged| gate3
+    gate3 --> buildonce
+    deploy --> monitor
+    monitor -. findings become a new intent .-> intent
+    evals -. issues and PRs for Friday .-> intent
+```
+
+[Part A](#part-a-set-up-a-new-project) sets this up once; [Part B](#part-b-build-a-feature-step-by-step)
+walks through it for each feature.
 
 ---
 
