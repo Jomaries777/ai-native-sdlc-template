@@ -101,7 +101,7 @@ the three gates. Black is the agents and automation; dotted lines happen
 without you.
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"background": "#F0EEE6", "primaryColor": "#141413", "primaryTextColor": "#FAF9F5", "primaryBorderColor": "#141413", "lineColor": "#3D3D3A", "textColor": "#141413", "clusterBkg": "#E8E6DC", "clusterBorder": "#B0AEA5", "titleColor": "#141413", "edgeLabelBackground": "#F0EEE6", "fontFamily": "ui-sans-serif, system-ui, -apple-system, sans-serif"}}}%%
+%%{init: {"theme": "base", "themeVariables": {"background": "#F0EEE6", "primaryColor": "#141413", "primaryTextColor": "#FAF9F5", "primaryBorderColor": "#141413", "lineColor": "#3D3D3A", "textColor": "#141413", "clusterBkg": "#E8E6DC", "clusterBorder": "#B0AEA5", "titleColor": "#141413"}}}%%
 flowchart TD
     subgraph canvas[" "]
         direction TD
@@ -129,7 +129,7 @@ flowchart TD
 
         subgraph release["4 · Release"]
             direction LR
-            buildonce["Build the wheel once"] --> deploy["Deploy that file<br/>smoke test"] -. fails .-> rollback["Roll back to<br/>the previous tag"]
+            buildonce["Build the wheel once"] --> deploy["Deploy that file<br/>smoke test"] -.-> rollback["If the smoke test fails:<br/>roll back to the previous tag"]
         end
 
         subgraph week["5 · Weekdays, while you're away"]
@@ -137,10 +137,10 @@ flowchart TD
             monitor["Monitor<br/>1σ log · 2σ issue · 3σ runbook"] ~~~ evals["Evals, Dependabot,<br/>security scans, CI triage"]
         end
 
-        next(["Next weekend: back to 1"])
+        next(["Findings become the next intent:<br/>back to 1 next weekend"])
 
         idea --> plan --> gate1 --> build --> checks --> gate2 --> gate3 --> release --> week
-        week -. findings become the next intent .-> next
+        week -.-> next
     end
 
     classDef human fill:#D97757,stroke:#D97757,color:#FFFFFF
