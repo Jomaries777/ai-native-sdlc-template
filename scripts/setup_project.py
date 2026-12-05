@@ -61,6 +61,7 @@ def load_sibling(name: str) -> ModuleType:
 
 
 bootstrap = load_sibling("bootstrap")
+agent_token = load_sibling("agent_token")
 
 
 def local_bin() -> Path:
@@ -381,13 +382,37 @@ def run_semgrep(c: Context) -> None:
 # --- 6. Agents' GitHub App (optional) -------------------------------------------------------
 
 
+AGENT_NAMES = ("claude", "antigravity", "junie")
+
+
+def configured_bots(c: Context) -> list[str]:
+    folder = c.config_dir()
+    stems = [("shared App", "agent")] + [(name, f"agent-{name}") for name in AGENT_NAMES]
+    return [
+        label
+        for label, stem in stems
+        if (folder / f"{stem}.json").is_file() and (folder / f"{stem}.pem").is_file()
+    ]
+
+
+def agents_without_bot(c: Context) -> list[str]:
+    bots = configured_bots(c)
+    return [] if "shared App" in bots else [a for a in AGENT_NAMES if a not in bots]
+
+
+def no_bot_warning(missing: list[str]) -> str:
+    verb = "has" if len(missing) == 1 else "have"
+    return f"{', '.join(missing)} {verb} no bot (add one, or a shared App, if you use it)"
+
+
 def check_agent_app(c: Context) -> State:
     if (c.root / "src/app").is_dir():
         return "blocked", "after Bootstrap (its config folder uses the project name)"
-    folder = c.config_dir()
-    if (folder / "agent.json").is_file() and (folder / "agent.pem").is_file():
-        return "done", f"config in {folder}"
-    return "todo", "needed before agents build in parallel lanes"
+    bots = configured_bots(c)
+    if not bots:
+        return "todo", "needed before agents build in parallel lanes"
+    missing = agents_without_bot(c)
+    return "done", "bots: " + ", ".join(bots) + ("; " + no_bot_warning(missing) if missing else "")
 
 
 def newest_key() -> str:
@@ -405,10 +430,46 @@ def write_private(path: Path, text: str) -> None:
 
 
 def run_agent_app(c: Context) -> None:
+    def mode(value: str) -> str | None:
+        return None if value in ("shared", "per-agent") else "type shared or per-agent"
+
+    def agents(value: str) -> str | None:
+        names = [n.strip() for n in value.split(",") if n.strip()]
+        unknown = [n for n in names if n not in AGENT_NAMES]
+        if not names or unknown:
+            return "choose from " + ", ".join(AGENT_NAMES)
+        return None
+
+    c.ui.say("One App for all agents is simplest. One App per agent shows each agent as")
+    c.ui.say("its own bot on GitHub and lets you revoke one without the others.")
+    if (
+        c.ui.ask(
+            "One App shared by all agents, or one per agent? (shared/per-agent)", "shared", mode
+        )
+        == "shared"
+    ):
+        create_app(c, None)
+    else:
+        chosen = c.ui.ask("Which agents? (comma-separated)", ",".join(AGENT_NAMES), agents)
+        for agent in dict.fromkeys(n.strip() for n in chosen.split(",") if n.strip()):
+            create_app(c, agent)
+        missing = agents_without_bot(c)
+        if missing:
+            c.ui.say(no_bot_warning(missing) + ": its pushes would fail.")
+    c.ui.say("PRs the agents open aren't yours, so make them need your approval:")
+    c.ui.say("Settings -> Rules -> main -> Require approvals: 1, and keep every agents' App")
+    c.ui.say("off the bypass list. (Or keep 0 approvals and treat your merge click as the gate.)")
+
+
+def create_app(c: Context, agent: str | None) -> None:
+    """Walk through creating one App and save its config; agent=None is the shared App."""
     project = c.project()
+    app_name = f"<you>-{agent}-agent" if agent else "<you>-agents"
+    stem = f"agent-{agent}" if agent else "agent"
+    c.ui.say(f"\n--- {app_name} ---")
     c.ui.say("Create the App in your browser with these settings:")
     for line in (
-        f"  Name: <you>-agents        Homepage URL: https://github.com/{c.full_name}",
+        f"  Name: {app_name}        Homepage URL: https://github.com/{c.full_name}",
         "  Webhook: untick Active",
         "  Repository permissions: Contents and Pull requests read/write; nothing else",
         "  Where can it be installed: Only on this account",
@@ -431,25 +492,26 @@ def run_agent_app(c: Context) -> None:
 
     folder = c.config_dir()
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    target = folder / "agent.pem"
+    target = folder / f"{stem}.pem"
     shutil.move(key, target)
     target.chmod(0o600)
     config = {
         "app_id": app_id,
         "installation_id": installation_id,
-        "key_path": f"~/.config/{project}/agent.pem",
+        "key_path": f"~/.config/{project}/{stem}.pem",
     }
-    write_private(folder / "agent.json", json.dumps(config, indent=2) + "\n")
-    c.ui.say(f"Saved {folder}/agent.json and agent.pem (private to you, never committed).")
+    write_private(folder / f"{stem}.json", json.dumps(config, indent=2) + "\n")
+    c.ui.say(f"Saved {folder}/{stem}.json and {stem}.pem (private to you, never committed).")
 
-    token = c.shell.out(["uv", "run", "-q", "scripts/agent_token.py"])
+    # Test exactly this bot: drop a token cached for earlier IDs, and ignore any
+    # AGENT_BOT or AGENT_CONFIG set in the user's shell.
+    agent_token.cache_path(c.root, folder / f"{stem}.json").unlink(missing_ok=True)
+    env = {"AGENT_BOT": agent or "", "AGENT_CONFIG": ""}
+    token = c.shell.out(["uv", "run", "-q", "scripts/agent_token.py"], env=env)
     if token and token.startswith("ghs_"):
-        c.ui.say("Token check passed: the agents can push as the App.")
+        c.ui.say(f"Token check passed: {agent or 'the agents'} can push as {app_name}.")
     else:
         c.ui.say("Token check: could not get a token. Check the IDs and that the App is installed.")
-    c.ui.say("PRs the App opens aren't yours, so make them need your approval:")
-    c.ui.say("Settings -> Rules -> main -> Require approvals: 1, and keep the App off the")
-    c.ui.say("bypass list. (Or keep 0 approvals and treat your merge click as the gate.)")
 
 
 # --- 7. Deploys (optional) -------------------------------------------------------------------
@@ -508,8 +570,8 @@ def run_deploys(c: Context) -> None:
     c.shell.out(["gh", "variable", "set", "PROD_URL", "--body", production])
     if c.ui.confirm("Turn deploys on now (DEPLOY_ENABLED=true)?", default=reviewed):
         c.shell.out(["gh", "variable", "set", "DEPLOY_ENABLED", "--body", "true"])
-        c.ui.say("Next: rehearse once (README Part D), then give the agents' App the")
-        c.ui.say("Actions read/write permission so Claude's deploy tools work.")
+        c.ui.say("Next: rehearse once (README Part D), then give Claude's App (or the shared")
+        c.ui.say("one) the Actions read/write permission so its deploy tools work.")
     else:
         c.ui.say("DEPLOY_ENABLED stays off. Later: gh variable set DEPLOY_ENABLED --body true")
 

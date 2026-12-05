@@ -44,6 +44,7 @@ class FakeShell:
         self.calls: list[list[str]] = []
         self.ran: list[list[str]] = []
         self.stdins: list[str | None] = []
+        self.envs: list[Mapping[str, str] | None] = []
         self.refuse_stdin = ""  # out() fails when stdin contains this
 
     def has(self, tool: str) -> bool:
@@ -54,6 +55,7 @@ class FakeShell:
     ) -> str | None:
         self.calls.append(list(cmd))
         self.stdins.append(stdin)
+        self.envs.append(env)
         if self.refuse_stdin and stdin and self.refuse_stdin in stdin:
             return None
         key = " ".join(cmd)
@@ -404,7 +406,7 @@ def test_agent_app_writes_private_config(bootstrapped: Path, tmp_path: Path) -> 
     key.parent.mkdir(parents=True)
     key.write_text("-----BEGIN RSA PRIVATE KEY-----\nx\n")
     shell = FakeShell({"uv run -q scripts/agent_token.py": "ghs_secretvalue\n"})
-    ui = FakeUI(["123", "456", ""])  # app id, installation id, key path (newest download)
+    ui = FakeUI(["", "123", "456", ""])  # shared App, app id, installation id, newest .pem
     c = ctx(bootstrapped, shell, ui)
     assert setup.check_agent_app(c)[0] == "todo"
     setup.run_agent_app(c)
@@ -428,7 +430,7 @@ def test_agent_app_rejects_non_numeric_ids(bootstrapped: Path, tmp_path: Path) -
     key = tmp_path / "key.pem"
     key.write_text("k")
     shell = FakeShell({"uv run -q scripts/agent_token.py": "ghs_x"})
-    ui = FakeUI(['1", "x": "y', "123", "456", str(key)])
+    ui = FakeUI(["shared", '1", "x": "y', "123", "456", str(key)])
     setup.run_agent_app(ctx(bootstrapped, shell, ui))
     folder = tmp_path / "home/.config/budget-cli"
     assert json.loads((folder / "agent.json").read_text())["app_id"] == "123"
@@ -438,9 +440,72 @@ def test_agent_app_reports_a_bad_token(bootstrapped: Path, tmp_path: Path) -> No
     key = tmp_path / "key.pem"
     key.write_text("k")
     shell = FakeShell({"uv run -q scripts/agent_token.py": None})
-    ui = FakeUI(["1", "2", str(key)])
+    ui = FakeUI(["", "1", "2", str(key)])
     setup.run_agent_app(ctx(bootstrapped, shell, ui))
     assert "could not get a token" in ui.text()
+
+
+def test_one_bot_per_agent(bootstrapped: Path, tmp_path: Path) -> None:
+    keys = []
+    for name in ("claude", "junie"):
+        key = tmp_path / f"{name}.pem"
+        key.write_text(name)
+        keys.append(str(key))
+    shell = FakeShell({"uv run -q scripts/agent_token.py": "ghs_x"})
+    ui = FakeUI(
+        ["x", "per-agent", "claude, bob", "claude,junie", "1", "2", keys[0], "3", "4", keys[1]]
+    )
+    c = ctx(bootstrapped, shell, ui)
+    setup.run_agent_app(c)
+
+    folder = tmp_path / "home/.config/budget-cli"
+    claude = json.loads((folder / "agent-claude.json").read_text())
+    junie = json.loads((folder / "agent-junie.json").read_text())
+    assert claude == {
+        "app_id": "1",
+        "installation_id": "2",
+        "key_path": "~/.config/budget-cli/agent-claude.pem",
+    }
+    assert junie["app_id"] == "3"
+    assert (folder / "agent-junie.pem").read_text() == "junie"
+    assert not (folder / "agent.json").exists()
+    assert "<you>-claude-agent" in ui.text()
+    tested = [
+        e for e, cmd in zip(shell.envs, shell.calls, strict=True) if "agent_token" in str(cmd)
+    ]
+    clean = {"AGENT_CONFIG": ""}  # the user's own overrides never leak into the check
+    assert tested == [{**clean, "AGENT_BOT": "claude"}, {**clean, "AGENT_BOT": "junie"}]
+    assert "antigravity has no bot" in ui.text()
+    state, detail = setup.check_agent_app(c)
+    assert state == "done"
+    assert "claude, junie" in detail
+    assert "antigravity has no bot" in detail
+
+
+def test_token_check_ignores_a_stale_cache(bootstrapped: Path, tmp_path: Path) -> None:
+    """Re-creating an App must test the new IDs, not a token cached for the old ones."""
+    cache = tmp_path / "home/.cache/budget-cli-agent-token.json"
+    cache.parent.mkdir(parents=True)
+    cache.write_text('{"token": "ghs_old", "expires": 9999999999}')
+    key = tmp_path / "key.pem"
+    key.write_text("k")
+    shell = FakeShell({"uv run -q scripts/agent_token.py": "ghs_new"})
+    setup.run_agent_app(ctx(bootstrapped, shell, FakeUI(["shared", "1", "2", str(key)])))
+    assert not cache.exists()
+    tested = [
+        e for e, cmd in zip(shell.envs, shell.calls, strict=True) if "agent_token" in str(cmd)
+    ]
+    assert tested == [{"AGENT_BOT": "", "AGENT_CONFIG": ""}]
+
+
+def test_shared_bot_is_done_too(bootstrapped: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "home/.config/budget-cli"
+    folder.mkdir(parents=True)
+    (folder / "agent.json").write_text("{}")
+    (folder / "agent.pem").write_text("k")
+    state, detail = setup.check_agent_app(ctx(bootstrapped, FakeShell()))
+    assert state == "done"
+    assert "shared App" in detail
 
 
 # --- deploys -------------------------------------------------------------------------

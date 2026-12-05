@@ -29,8 +29,8 @@
 ## Parallel lanes
 - Lane worktrees commit as `claude-agent` with a trailer naming the model,
   e.g. `Model: claude-opus-5-5`.
-- In a lane, run `gh` as the agents' GitHub App:
-  `GH_TOKEN=$(uv run -q scripts/agent_token.py) gh pr create ...`.
+- In a lane, run `gh` as your GitHub App bot (falls back to the shared one):
+  `GH_TOKEN=$(AGENT_BOT=claude uv run -q scripts/agent_token.py) gh pr create ...`.
 - Only touch the files listed for your lane in `specs/<feature>/tasks.md`.
 
 ## Conventions

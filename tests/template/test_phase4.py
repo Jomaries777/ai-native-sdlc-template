@@ -289,3 +289,19 @@ def test_security_evals_are_picked_up() -> None:
     ]
     for name in names:
         assert (ROOT / "evals" / name / "hidden_test.py").is_file()
+
+
+def test_deploy_tools_always_use_claudes_bot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Claude Code calls these tools, so a stray AGENT_BOT in the shell never wins."""
+    seen: dict[str, str] = {}
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.update(kwargs["env"])
+        return subprocess.CompletedProcess(cmd, 0, stdout="ghs_x\n")
+
+    monkeypatch.setenv("AGENT_BOT", "junie")
+    monkeypatch.setenv("AGENT_CONFIG", "/elsewhere.json")
+    monkeypatch.setattr(deploy_mcp.subprocess, "run", fake_run)
+    assert deploy_mcp.agent_token() == "ghs_x"
+    assert seen["AGENT_BOT"] == "claude"
+    assert "AGENT_CONFIG" not in seen
