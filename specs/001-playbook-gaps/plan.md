@@ -218,8 +218,8 @@ the code that drifts from this plan.
   which covers relabel races the same way `concurrency: monitor` does here.
 ### Lane 3
 - `issue_intent.py` gained a third subcommand, `collect` (contracts/cli.md): the
-  draft job uploads every file `git status` reports (hidden, deleted and linked ones
-  too, `include-hidden-files: true`), not just `intents/`, so a drafter that also
+  draft job uploads every file `git status` reports (hidden and deleted ones too,
+  `include-hidden-files: true`; links are refused), not just `intents/`, so a drafter that also
   writes `.github/…` or `README.md` reaches `publish`, which refuses it (AC-011).
   Uploading `intents/` alone would have hidden those files and would also have
   carried every existing intent, failing the one-file rule.
@@ -246,6 +246,9 @@ the code that drifts from this plan.
     `fill` runs. A bad or hijacked draft never blocks the PR or reaches the artifact.
   - `intent_pr.validate` (lane 2 file) refuses secret-shaped text (GitHub tokens,
     `sk-ant-…`, private keys), in both `check` and `publish`.
+  - After the re-check: `from-issue` and `fill` replace secret-shaped text in the issue
+    with `[redacted secret]`, so an issue quoting a leaked token still gets a PR; the
+    guard pins Claude's whole tool list (no `WebFetch` or `Glob(//**)` can slip in).
   - The Claude step has `timeout-minutes: 5` (job 15), so a stuck run leaves time for
     the fill; `continue-on-error` does not cover a job timeout.
   - `collect` refuses links (upload-artifact follows them) and lists both paths of a

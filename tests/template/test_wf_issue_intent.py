@@ -141,3 +141,18 @@ def test_check_runs_between_claude_and_fill() -> None:
     claude_at = next(i for i, n in enumerate(names) if "claude-code-action" in n)
     assert claude_at < names.index(check["run"]) < names.index(fill["run"])
     assert check["if"] == "steps.issue.outputs.skip == 'false'"
+
+
+def test_claude_tool_list_is_exactly_this() -> None:
+    """Re-check: no extra tool (WebFetch, Glob(//**), Bash…) may slip into the list."""
+    tools = re.search(r'--allowedTools "([^"]+)"', claude()["with"]["claude_args"])
+    assert tools
+    assert sorted(tools.group(1).split(",")) == sorted(
+        [
+            "Read(intents/**)",
+            "Read(.claude/skills/write-intent/**)",
+            "Read(/${{ runner.temp }}/intent/**)",
+            "Write(intents/**)",
+            "Edit(intents/**)",
+        ]
+    )

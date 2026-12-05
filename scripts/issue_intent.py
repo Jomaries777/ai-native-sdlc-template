@@ -47,6 +47,7 @@ from intent_pr import (
     defuse_mentions,
     finalize,
     open_pr_url,
+    redact_secrets,
     slug_for,
     strip_author,
     validate,
@@ -126,8 +127,8 @@ def from_issue(number: int, actor: str, out: Path, runner: Runner) -> dict[str, 
     if existing:
         print(f"::notice::an intent PR is already open for #{number}: {existing}")
         return {"skip": "true"}
-    title = defuse_mentions(strip_author(source.title, author))
-    body = defuse_mentions(strip_author(source.body, author))
+    title = redact_secrets(defuse_mentions(strip_author(source.title, author)))
+    body = redact_secrets(defuse_mentions(strip_author(source.body, author)))
     out.mkdir(parents=True, exist_ok=True)
     (out / "issue.md").write_text(issue_markdown(title, body, source.link))
     return {"skip": "false", "slug": slug_for(source), "branch": branch,
@@ -175,7 +176,7 @@ def fill(source: Path, slug: str, link: str, cwd: Path) -> None:
     title, body = parse_issue_markdown(source.read_text())
     target = cwd / "intents" / f"{slug}.md"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(fill_text(title or slug, body, link))
+    target.write_text(fill_text(redact_secrets(title) or slug, redact_secrets(body), link))
     print(f"filled {target.relative_to(cwd)}")
 
 

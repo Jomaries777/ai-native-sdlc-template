@@ -361,3 +361,18 @@ def test_odd_actor_is_not_echoed(tmp_path: Path, capsys: pytest.CaptureFixture[s
     outcome = issue_intent.from_issue(12, "evil\n::error::x", tmp_path / "x", Gh())
     assert outcome == {"skip": "true"}
     assert "evil" not in capsys.readouterr().out
+
+
+def test_token_in_the_issue_is_redacted_so_the_fill_still_publishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Re-check: an issue that quotes a leaked token still yields a PR, without the token."""
+    token = "ghp_" + "Z" * 36
+    gh = Gh(issue_data=issue(body=f"My CI log shows {token} leaking"))
+    code, _, out = from_issue(tmp_path, gh, monkeypatch)
+    assert code == 0
+    data = (out / "issue.md").read_text()
+    assert token not in data and "[redacted secret]" in data
+    text = run_fill(tmp_path, "Leak", issue_intent.parse_issue_markdown(data)[1])
+    source = intent_pr.IntentSource(kind="issue", ref=12, title="x", link=ISSUE_URL)
+    intent_pr.validate(["intents/faster-builds.md"], "faster-builds", text, source)

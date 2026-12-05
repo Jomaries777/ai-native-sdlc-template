@@ -55,12 +55,17 @@ MENTION_RE = re.compile(r"(?<!\w)@(?=[A-Za-z0-9])")  # `@name`, but not `a@b.com
 SAFE_AT = "\uff20"  # full-width at sign: reads the same, never a mention, same length
 REDACTED = "[…]"
 SECRET_RE = re.compile(  # tokens a hijacked drafter could have read (lane 3 review H1)
-    r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,})"
+    r"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,})"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
 )
 API = "repos/{owner}/{repo}"  # gh fills these from GH_REPO or the checkout
 
 Kind = Literal["issue", "monitor"]
+
+
+def redact_secrets(text: str) -> str:
+    """Replace anything shaped like a token or private key (an issue may quote a leak)."""
+    return SECRET_RE.sub("[redacted secret]", text)
 
 
 def clean_title(text: str) -> str:

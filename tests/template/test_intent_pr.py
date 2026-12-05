@@ -543,6 +543,8 @@ def test_publish_bad_arguments_exit_two(argv: list[str]) -> None:
         "github_pat_" + "C" * 40,
         "sk-ant-oat01-" + "d" * 40,
         "-----BEGIN OPENSSH PRIVATE KEY-----",
+        "TOKEN_sk-ant-oat01-" + "e" * 40,  # re-check: glued to a word
+        "xghs_" + "f" * 36,
     ],
 )
 def test_secret_shaped_text_is_refused(secret: str) -> None:
@@ -551,3 +553,10 @@ def test_secret_shaped_text_is_refused(secret: str) -> None:
         intent_pr.validate(
             ["intents/faster-builds.md"], "faster-builds", content(body=secret), issue_source()
         )
+
+
+def test_redact_secrets() -> None:
+    text = "log: ghp_" + "A" * 36 + " and sk-ant-oat01-" + "b" * 30 + " end"
+    redacted = intent_pr.redact_secrets(text)
+    assert redacted == "log: [redacted secret] and [redacted secret] end"
+    assert intent_pr.SECRET_RE.search(redacted) is None
