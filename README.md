@@ -7,6 +7,7 @@ Code builds it in parallel lanes, and GitHub Actions checks every change.
 Nothing reaches `main` or production without you.
 
 - [About this template](#about-this-template)
+  - [At a glance](#at-a-glance)
   - [Who does what](#who-does-what)
   - [Principles and workflow](#principles-and-workflow)
   - [The playbook](#the-playbook)
@@ -21,21 +22,17 @@ Nothing reaches `main` or production without you.
 
 ## About this template
 
-This repo packages the
-[Weekend AI-native SDLC guide](docs/guide/weekend-ai-native-sdlc-guide.md) as
-a ready-to-use project: the guide's rules, hooks, workflows and prompts are
-already in place, so a new project starts with the guardrails on. A few
-pieces stay manual or are left as prompts (see
-[what's left out](docs/template/GUIDE-MAP.md#left-as-prompts-or-manual-steps-by-design)). It is
-for a solo developer with a few hours each weekend who wants agents to write
-the code but not to make the decisions.
+### At a glance
 
-You own three gates, and agents do everything else inside guardrails that
-run on every edit, commit and pull request:
-
-1. **Gate 1:** you approve the spec and plan (by merging the spec PR).
-2. **Gate 2:** you merge each code PR.
-3. **Gate 3:** you push the release tag.
+| | |
+| --- | --- |
+| **What it is** | A GitHub template repository. Create a repo from it, run `scripts/setup.sh`, and start building features with AI agents. It packages the [Weekend AI-native SDLC guide](docs/guide/weekend-ai-native-sdlc-guide.md) with its rules, hooks, workflows and prompts already in place; a few pieces stay manual ([what's left out](docs/template/GUIDE-MAP.md#left-as-prompts-or-manual-steps-by-design)). |
+| **Who it's for** | A solo developer with a few hours each weekend who wants agents to write the code, but not to make the decisions. |
+| **Principles** | Anthropic's [AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook): its seven principles and 16 plays ([below](#principles-and-workflow)). |
+| **Workflow** | [GitHub Spec Kit](https://github.com/github/spec-kit): specify → clarify → plan → tasks → analyze → implement, with implement split into parallel lanes. |
+| **Your role** | Three gates: (1) approve the spec and plan by merging the spec PR, (2) merge each code PR, (3) push the release tag. Agents do the rest, inside guardrails that run on every edit, commit and pull request. |
+| **AI agents** | Claude Code reviews the plan and builds; Antigravity writes the specs and builds overflow work; Junie (optional) does bulk mechanical work. |
+| **Tools** | Python 3.12 and uv · ruff, mypy (strict) and pytest with an 80% coverage gate · pre-commit with gitleaks · Playwright for UI tests · pip-audit, bandit and Semgrep · GitHub Actions, the `gh` CLI and a GitHub App for agent identity · PyCharm for review |
 
 ### Who does what
 
