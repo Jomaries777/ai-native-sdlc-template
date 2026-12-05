@@ -1,4 +1,5 @@
 name: deploy-staging
+run-name: deploy-staging ${{ inputs.tag }}
 on:
   workflow_dispatch:
     inputs:

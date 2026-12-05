@@ -1,4 +1,5 @@
 name: rollback
+run-name: rollback ${{ inputs.target }} ${{ inputs.tag }}${{ inputs.drill_id && format(' drill {0}', inputs.drill_id) || '' }}
 on:
   workflow_dispatch:
     inputs:
@@ -12,6 +13,11 @@ on:
         type: choice
         options: [production, staging]
         default: production
+      drill_id:
+        description: "Set only by rollback-drill.yml"
+        required: false
+        type: string
+        default: ""
 concurrency:
   group: deploy-${{ inputs.target }}
   cancel-in-progress: false
@@ -25,12 +31,17 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}          # passed via env, never pasted into a script
       TARGET: ${{ inputs.target }}
+      DRILL_ID: ${{ inputs.drill_id }}  # rollback-drill.yml's <run id>-back|forward
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Validate the tag
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
             echo "::error::Invalid tag. Expected vX.Y.Z or vX.Y.Z-rcN."
+            exit 1
+          fi
+          if [[ -n "${DRILL_ID:-}" && ! "$DRILL_ID" =~ ^[0-9]+-(back|forward)$ ]]; then
+            echo "::error::Invalid drill_id. Expected <run id>-back or <run id>-forward."
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

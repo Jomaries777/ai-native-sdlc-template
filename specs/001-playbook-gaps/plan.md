@@ -157,6 +157,13 @@ the code that drifts from this plan.
   `close_issues_with_label(label, keep, runner) -> [closed numbers]`.
 - The fake `gh` accepts a non-string `stdout` in a rule and prints it as JSON.
 ### Lane 1
+- Added `tests/acceptance/drill_helpers.py` (shared fake-gh scenarios for AC-001…004);
+  imported as `drill_helpers` because `tests/acceptance/` is not a package.
+- `rollback-drill.yml` runs `python3 scripts/drill.py` directly (stdlib only, no uv
+  step) and sets `GH_REPO` so `gh` needs no git remote.
+- `drill.py` imports its sibling `gh_cli`; unit tests add `scripts/` to `sys.path`.
+- AC-004 checks every gh argument, alert text included, so the alert never says
+  "production".
 ### Lane 2
 ### Lane 3
 ### Lane 4

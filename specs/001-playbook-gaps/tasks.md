@@ -61,11 +61,11 @@ writing it.
 
 ### Tests for User Story 1 (write first, must FAIL) ⚠️
 
-- [ ] T011 [P] [US1] Acceptance test for AC-001 in `tests/acceptance/test_ac_001_drill_round_trip.py`. History B then A gives rollbacks to A then B, outcome `pass`, and both tags in the output.
-- [ ] T012 [P] [US1] Acceptance test for AC-002 in `tests/acceptance/test_ac_002_drill_failure_alerts.py`. When the back step's watch exits 1: the forward step still runs, exit code 1, one `gh issue create` titled "Drill: staging rollback failed" with the run link and `DrillResult.left_on` ([data-model.md](data-model.md)).
-- [ ] T013 [P] [US1] Acceptance test for AC-003 in `tests/acceptance/test_ac_003_drill_skips_quietly.py`. Three cases: `DEPLOY_ENABLED` unset; only one staging tag; and the previous release deleted (`gh release view` exits 1). Each gives exit 0, a `::notice::` line naming the `DrillPlan.reason`, and no `workflow run` or `issue create` calls.
-- [ ] T014 [P] [US1] Acceptance test for AC-004 [abuse] in `tests/acceptance/test_ac_004_drill_never_production.py`. Across plan, pass, fail and skip runs (including a run history whose titles say `rollback production …`), no logged gh argument contains `production`.
-- [ ] T015 [P] [US1] Unit tests in `tests/template/test_drill.py`:
+- [x] T011 [P] [US1] Acceptance test for AC-001 in `tests/acceptance/test_ac_001_drill_round_trip.py`. History B then A gives rollbacks to A then B, outcome `pass`, and both tags in the output.
+- [x] T012 [P] [US1] Acceptance test for AC-002 in `tests/acceptance/test_ac_002_drill_failure_alerts.py`. When the back step's watch exits 1: the forward step still runs, exit code 1, one `gh issue create` titled "Drill: staging rollback failed" with the run link and `DrillResult.left_on` ([data-model.md](data-model.md)).
+- [x] T013 [P] [US1] Acceptance test for AC-003 in `tests/acceptance/test_ac_003_drill_skips_quietly.py`. Three cases: `DEPLOY_ENABLED` unset; only one staging tag; and the previous release deleted (`gh release view` exits 1). Each gives exit 0, a `::notice::` line naming the `DrillPlan.reason`, and no `workflow run` or `issue create` calls.
+- [x] T014 [P] [US1] Acceptance test for AC-004 [abuse] in `tests/acceptance/test_ac_004_drill_never_production.py`. Across plan, pass, fail and skip runs (including a run history whose titles say `rollback production …`), no logged gh argument contains `production`.
+- [x] T015 [P] [US1] Unit tests in `tests/template/test_drill.py`:
   - history parsing: `StagingRelease.tag` pattern, `StagingRelease.source`, drill runs excluded;
   - `DrillPlan.state`, `DrillPlan.current`, `DrillPlan.previous`, `DrillPlan.reason`;
   - `DrillResult.outcome`, `DrillResult.left_on`;
@@ -73,7 +73,7 @@ writing it.
   - polling for the dispatched run by drill id, including the 2-minute timeout.
 
   Every field cites [data-model.md](data-model.md).
-- [ ] T016 [P] [US1] Workflow guards in `tests/template/test_wf_drill.py`, per [contracts/workflows.md](contracts/workflows.md):
+- [x] T016 [P] [US1] Workflow guards in `tests/template/test_wf_drill.py`, per [contracts/workflows.md](contracts/workflows.md):
   - `rollback-drill.yml`: triggers, no dispatch inputs, permissions, concurrency, no `production`;
   - `rollback.yml`: `run-name` and the `drill_id` input;
   - `deploy-staging.yml`: `run-name`;
@@ -81,11 +81,11 @@ writing it.
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] Implement `drill.py plan` in `scripts/drill.py`. It reads the successful `deploy-staging.yml` and `rollback.yml` runs ([research.md](research.md) R3), builds `StagingRelease` records (`StagingRelease.tag`, `StagingRelease.deployed_at`, `StagingRelease.source`, per [data-model.md](data-model.md)), checks that the previous release still exists (`gh release view`, R3), and outputs `DrillPlan.state`, `DrillPlan.current`, `DrillPlan.previous` and `DrillPlan.reason`.
-- [ ] T018 [US1] Implement `drill.py run --run-id` in `scripts/drill.py`. It dispatches, finds and watches the back step and then the forward step (R4). The forward step always runs. On `fail` it opens the alert issue with `gh_cli.find_or_open_issue` (R9). It builds `DrillResult.outcome`, `DrillResult.back_run`, `DrillResult.forward_run` and `DrillResult.left_on`, and keeps `DrillResult.target` as a module constant ([data-model.md](data-model.md)).
-- [ ] T019 [P] [US1] Change `.github/workflows/rollback.yml`: add `run-name` and an optional `drill_id` input, validated against `^[0-9]+-(back|forward)$` in the existing validate step and passed via `env` ([contracts/workflows.md](contracts/workflows.md))
-- [ ] T020 [P] [US1] Add `run-name: deploy-staging ${{ inputs.tag }}` to `.github/workflows/deploy-staging.yml`
-- [ ] T021 [US1] Create `.github/workflows/rollback-drill.yml` per [contracts/workflows.md](contracts/workflows.md): checkout, setup-uv (SHA-pinned like `monitor.yml`), `drill.py plan`, then `drill.py run --run-id ${{ github.run_id }}` when it is ready
+- [x] T017 [US1] Implement `drill.py plan` in `scripts/drill.py`. It reads the successful `deploy-staging.yml` and `rollback.yml` runs ([research.md](research.md) R3), builds `StagingRelease` records (`StagingRelease.tag`, `StagingRelease.deployed_at`, `StagingRelease.source`, per [data-model.md](data-model.md)), checks that the previous release still exists (`gh release view`, R3), and outputs `DrillPlan.state`, `DrillPlan.current`, `DrillPlan.previous` and `DrillPlan.reason`.
+- [x] T018 [US1] Implement `drill.py run --run-id` in `scripts/drill.py`. It dispatches, finds and watches the back step and then the forward step (R4). The forward step always runs. On `fail` it opens the alert issue with `gh_cli.find_or_open_issue` (R9). It builds `DrillResult.outcome`, `DrillResult.back_run`, `DrillResult.forward_run` and `DrillResult.left_on`, and keeps `DrillResult.target` as a module constant ([data-model.md](data-model.md)).
+- [x] T019 [P] [US1] Change `.github/workflows/rollback.yml`: add `run-name` and an optional `drill_id` input, validated against `^[0-9]+-(back|forward)$` in the existing validate step and passed via `env` ([contracts/workflows.md](contracts/workflows.md))
+- [x] T020 [P] [US1] Add `run-name: deploy-staging ${{ inputs.tag }}` to `.github/workflows/deploy-staging.yml`
+- [x] T021 [US1] Create `.github/workflows/rollback-drill.yml` per [contracts/workflows.md](contracts/workflows.md): checkout, setup-uv (SHA-pinned like `monitor.yml`), `drill.py plan`, then `drill.py run --run-id ${{ github.run_id }}` when it is ready
 
 **Checkpoint**: AC-001…004 pass. The drill works without the other stories.
 
