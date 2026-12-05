@@ -30,10 +30,14 @@ the alert issue is opened or found.
 
 ```text
 issue_intent.py from-issue --number <n> --actor <login> --out <dir>
-    # permission check (R6); open + not a PR; dedupe; writes <dir>/issue.md (data) and
-    # outputs slug, branch, skip=true|false; <dir> must be outside the checkout
+    # permission check (R6) first; then open + not a PR; dedupe; writes <dir>/issue.md (data,
+    # author removed, mentions defused) and outputs skip, slug, branch, link, author;
+    # <dir> must be outside the checkout
 issue_intent.py fill --source <dir>/issue.md --slug <slug> --link <url>
-    # no-AI template fill into intents/<slug>.md
+    # no-AI template fill into intents/<slug>.md, the issue body blockquoted under Problem
+issue_intent.py collect --out <dir>
+    # copies every file changed in the checkout (git status: hidden, deleted and linked
+    # files included) into <dir>, the artifact `publish --from` checks
 ```
 
 ## intent_pr.py (lane 2)

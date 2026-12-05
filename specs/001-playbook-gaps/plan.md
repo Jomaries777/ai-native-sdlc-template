@@ -217,6 +217,24 @@ the code that drifts from this plan.
 - Lane 3's workflow keeps its per-issue `concurrency` group (contracts/workflows.md),
   which covers relabel races the same way `concurrency: monitor` does here.
 ### Lane 3
+- `issue_intent.py` gained a third subcommand, `collect` (contracts/cli.md): the
+  draft job uploads every file `git status` reports (hidden, deleted and linked ones
+  too, `include-hidden-files: true`), not just `intents/`, so a drafter that also
+  writes `.github/…` or `README.md` reaches `publish`, which refuses it (AC-011).
+  Uploading `intents/` alone would have hidden those files and would also have
+  carried every existing intent, failing the one-file rule.
+- `from-issue` reads the issue with `gh api repos/{owner}/{repo}/issues/<n>` and asks
+  for the permission first, so a non-writer's label makes exactly one API call.
+  Permission API errors or odd answers count as "no". Bot actors are refused.
+- `fill` blockquotes the issue body, so issue text can never add a heading or a
+  `Source:` line; a body of many short lines is cut to keep the file under 24,000.
+- The `draft` job keeps `github_token: ${{ github.token }}` and no `id-token`; if
+  claude-code-action fails for that reason, `continue-on-error` hands over to `fill`
+  (R2). Which path ran is checked live in T055.
+- Added `tests/acceptance/issue_helpers.py`: the chain from-issue → (drafter) → fill →
+  collect → publish, run from outside against the fake `gh`.
+- All three scripts run with `python3` (stdlib only), like the drill; `GH_REPO` is set
+  in both jobs, as the Lane 2 notes require.
 ### Lane 4
 ### Lane 5
 
