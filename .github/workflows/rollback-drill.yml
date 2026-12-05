@@ -28,4 +28,4 @@ jobs:
       - id: plan
         run: python3 scripts/drill.py plan
       - if: steps.plan.outputs.state == 'ready'
-        run: python3 scripts/drill.py run --run-id "$GITHUB_RUN_ID"
+        run: python3 scripts/drill.py run --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"

@@ -7,7 +7,7 @@ Guard tests in `tests/template/test_workflows.py` assert every line marked ✓.
 - ✓ `permissions`: exactly `{contents: read, actions: write, issues: write}`
 - ✓ `concurrency.group: rollback-drill`
 - ✓ the file text contains no `production`
-- One job: checkout, then `drill.py plan`, then `drill.py run --run-id ${{ github.run_id }}` if `state == ready`
+- One job: checkout, then `drill.py plan`, then `drill.py run --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"` if `state == ready`
 - `DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}` is passed via `env`
 
 ## issue-to-intent.yml (new)
@@ -26,7 +26,7 @@ Guard tests in `tests/template/test_workflows.py` assert every line marked ✓.
 
 ## rollback.yml (changed)
 - `run-name: rollback ${{ inputs.target }} ${{ inputs.tag }}${{ inputs.drill_id && format(' drill {0}', inputs.drill_id) || '' }}`
-- new optional input `drill_id` (string, default `''`), validated against `^[0-9]+-(back|forward)$` when it is set
+- new optional input `drill_id` (string, default `''`), validated against `^[0-9]+-[0-9]+-(back|forward)$` when it is set, and rejected unless `target` is `staging`
 - everything else unchanged (production stays the default for human use)
 
 ## deploy-staging.yml (changed)

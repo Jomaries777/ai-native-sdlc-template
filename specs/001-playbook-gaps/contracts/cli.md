@@ -11,7 +11,7 @@ All scripts run with `uv run python scripts/<name>.py …`. Every script:
 
 ```text
 drill.py plan                       # prints state/current/previous/reason; outputs the same keys
-drill.py run --run-id <id>          # dispatches + watches rollback.yml twice; alerts on failure
+drill.py run --run-id <id> [--attempt <n>]   # dispatches + watches rollback.yml twice; alerts on failure
 ```
 
 | Env | Meaning |
@@ -19,8 +19,11 @@ drill.py run --run-id <id>          # dispatches + watches rollback.yml twice; a
 | `DEPLOY_ENABLED` | Anything other than `true` → skipped (`deploys off`) |
 | `GITHUB_REPOSITORY`, `GITHUB_SERVER_URL` | For links |
 
-Guarantees: no `gh` argument ever contains `production` (AC-004). The
-forward step always runs. `run` exits 1 when the outcome is `fail`, after
+Guarantees: no `gh` argument ever contains `production`, and every dispatch
+sets `target=staging` (AC-004). Drill ids are `<run id>-<attempt>-back|forward`,
+and runs are matched by their full title. A gh error fails only that step, so
+the forward step always runs. A `gh release view` error other than "not found"
+fails the job instead of skipping. `run` exits 1 when the outcome is `fail`, after
 the alert issue is opened or found.
 
 ## issue_intent.py (lane 3)

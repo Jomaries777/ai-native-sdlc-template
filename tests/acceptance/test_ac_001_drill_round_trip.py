@@ -19,7 +19,7 @@ def test_ac_001_drill_round_trip(
     back, forward = dispatches(gh_calls(log))
     assert (flag(back, "tag"), flag(forward, "tag")) == (PREVIOUS, CURRENT)
     assert flag(back, "target") == flag(forward, "target") == "staging"
-    assert (flag(back, "drill_id"), flag(forward, "drill_id")) == ("555-back", "555-forward")
+    assert (flag(back, "drill_id"), flag(forward, "drill_id")) == ("555-1-back", "555-1-forward")
     assert "pass" in result.stdout
     assert PREVIOUS in result.stdout and CURRENT in result.stdout
     assert not [c for c in gh_calls(log) if c[:2] == ["issue", "create"]]

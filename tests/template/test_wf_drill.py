@@ -43,7 +43,7 @@ def test_drill_runs_plan_then_run() -> None:
     assert plan < run
     assert job["steps"][plan]["id"] == "plan"
     assert job["steps"][run]["if"] == "steps.plan.outputs.state == 'ready'"
-    assert '--run-id "$GITHUB_RUN_ID"' in runs[run]
+    assert '--run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"' in runs[run]
 
 
 def test_rollback_run_name_carries_target_tag_and_drill_id() -> None:
@@ -62,14 +62,17 @@ def test_rollback_run_name_carries_target_tag_and_drill_id() -> None:
 
 
 @pytest.mark.parametrize(
-    ("drill_id", "ok"),
-    [("", True), ("555-back", True), ("555-forward", True), ("555", False),
-     ("555-back; rm -rf /", False), ("x-back", False), ("$(id)-back", False)],
+    ("drill_id", "target", "ok"),
+    [("", "production", True), ("555-1-back", "staging", True),
+     ("555-2-forward", "staging", True), ("555-back", "staging", False),
+     ("555", "staging", False), ("555-1-back; rm -rf /", "staging", False),
+     ("x-1-back", "staging", False), ("$(id)-1-back", "staging", False),
+     ("555-1-back", "production", False)],
 )  # fmt: skip
-def test_rollback_validates_drill_id(drill_id: str, ok: bool) -> None:
-    """[abuse]: the drill id arrives via env and the first step rejects anything odd."""
+def test_rollback_validates_drill_id(drill_id: str, target: str, ok: bool) -> None:
+    """[abuse]: the drill id arrives via env, is checked first, and only ever with staging."""
     first = next(iter(load("rollback.yml")["jobs"].values()))["steps"][0]
-    env = {"TAG": "v1.2.3", "DRILL_ID": drill_id}
+    env = {"TAG": "v1.2.3", "DRILL_ID": drill_id, "TARGET": target}
     result = subprocess.run(["bash", "-c", first["run"]], env=env, check=False)
     assert (result.returncode == 0) is ok
 

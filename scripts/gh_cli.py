@@ -11,6 +11,7 @@ pass a fake that takes an argv list and returns stdout.
 
 import json
 import subprocess
+import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -18,8 +19,15 @@ Runner = Callable[[Sequence[str]], str]
 
 
 def run(cmd: Sequence[str]) -> str:
-    """Run a command and return its stdout; raise CalledProcessError on failure."""
-    return subprocess.run(list(cmd), capture_output=True, text=True, check=True).stdout
+    """Run a command and return its stdout; raise CalledProcessError on failure.
+
+    gh's error output is echoed to stderr first, so failures in Actions logs say why.
+    """
+    try:
+        return subprocess.run(list(cmd), capture_output=True, text=True, check=True).stdout
+    except subprocess.CalledProcessError as error:
+        sys.stderr.write(error.stderr or "")
+        raise
 
 
 def run_json(cmd: Sequence[str], runner: Runner = run) -> Any:

@@ -13,6 +13,8 @@ from tests.conftest import ROOT, load_script
 sys.path.insert(0, str(ROOT / "scripts"))  # drill.py imports its sibling gh_cli
 drill = load_script("scripts/drill.py")
 
+NOT_FOUND = "release not found\n"
+
 
 def runs(*titles: str) -> str:
     return json.dumps(
@@ -23,38 +25,61 @@ def runs(*titles: str) -> str:
     )
 
 
+def found_for(run_id: str = "5", attempt: str = "1") -> list[dict[str, object]]:
+    return [
+        {"databaseId": int(attempt) * 10 - 9,
+         "displayTitle": f"rollback staging v1.0.0 drill {run_id}-{attempt}-back",
+         "url": "a"},
+        {"databaseId": int(attempt) * 10 - 8,
+         "displayTitle": f"rollback staging v1.1.0 drill {run_id}-{attempt}-forward", "url": "b"},
+    ]  # fmt: skip
+
+
 class Gh:
     def __init__(
         self,
         deploys: str = "[]",
         rollbacks: str = "[]",
         found: list[dict[str, object]] | None = None,
-        release_ok: bool = True,
-        failing_watch: Sequence[str] = (),
+        release_error: str | None = None,
+        failing: Sequence[tuple[str, ...]] = (),
+        open_issues: str = "[]",
     ) -> None:
-        self.deploys, self.rollbacks, self.release_ok = deploys, rollbacks, release_ok
+        self.deploys, self.rollbacks, self.release_error = deploys, rollbacks, release_error
         self.found = found or []
-        self.failing_watch = set(failing_watch)
+        self.failing = [tuple(f) for f in failing]
+        self.open_issues = open_issues
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd: Sequence[str]) -> str:
         cmd = list(cmd)
         self.calls.append(cmd)
+        if any(tuple(cmd[: len(f)]) == f for f in self.failing):
+            raise subprocess.CalledProcessError(1, cmd, stderr="HTTP 502")
         if cmd[:5] == ["gh", "run", "list", "--workflow", "deploy-staging.yml"]:
             return self.deploys
         if cmd[:6] == ["gh", "run", "list", "--workflow", "rollback.yml", "--status"]:
             return self.rollbacks
         if cmd[:6] == ["gh", "run", "list", "--workflow", "rollback.yml", "--event"]:
             return json.dumps(self.found)
-        if cmd[:3] == ["gh", "release", "view"] and not self.release_ok:
-            raise subprocess.CalledProcessError(1, cmd)
-        if cmd[:3] == ["gh", "run", "watch"] and cmd[3] in self.failing_watch:
-            raise subprocess.CalledProcessError(1, cmd)
+        if cmd[:3] == ["gh", "release", "view"] and self.release_error is not None:
+            raise subprocess.CalledProcessError(1, cmd, stderr=self.release_error)
         if cmd[:3] == ["gh", "issue", "list"]:
-            return "[]"
+            return self.open_issues
         if cmd[:3] == ["gh", "issue", "create"]:
             return "https://github.com/me/demo/issues/7"
         return ""
+
+    def made(self, *prefix: str) -> list[list[str]]:
+        return [c for c in self.calls if tuple(c[: len(prefix)]) == prefix]
+
+
+def ready_gh(**kwargs: object) -> Gh:
+    return Gh(deploys=runs("deploy-staging v1.1.0", "deploy-staging v1.0.0"), **kwargs)  # type: ignore[arg-type]
+
+
+def no_sleep(_: float) -> None:
+    return None
 
 
 # --- StagingRelease.tag / .source: parsing run titles -------------------------------
@@ -66,7 +91,7 @@ class Gh:
         ("deploy-staging v1.2.3", ("v1.2.3", "deploy")),
         ("deploy-staging v0.4.0-rc1", ("v0.4.0-rc1", "deploy")),
         ("rollback staging v1.2.3", ("v1.2.3", "rollback")),
-        ("rollback staging v1.2.3 drill 9-back", None),  # drill runs are excluded
+        ("rollback staging v1.2.3 drill 9-1-back", None),  # drill runs are excluded
         ("rollback production v1.2.3", None),
         ("deploy-staging v1.2", None),
         ("deploy-staging v1.2.3; rm -rf /", None),
@@ -86,7 +111,7 @@ def test_history_merges_newest_first_and_skips_drills() -> None:
         deploys=runs("deploy-staging v1.1.0", "deploy-staging v1.0.0"),
         rollbacks=json.dumps(
             [
-                {"displayTitle": "rollback staging v1.0.0 drill 1-back",
+                {"displayTitle": "rollback staging v1.0.0 drill 1-1-back",
                  "createdAt": "2026-11-29T10:00:00Z"},
                 {"displayTitle": "rollback staging v0.9.0", "createdAt": "2026-11-26T10:00:00Z"},
             ]
@@ -118,13 +143,18 @@ def test_plan_ready_picks_newest_and_previous_distinct_tag() -> None:
         (Gh(deploys=runs("deploy-staging v1.1.0", "deploy-staging v1.1.0")), True,
          "fewer than two staging releases"),
         (Gh(), True, "fewer than two staging releases"),
-        (Gh(deploys=runs("deploy-staging v1.1.0", "deploy-staging v1.0.0"), release_ok=False),
-         True, "previous release missing"),
+        (ready_gh(release_error=NOT_FOUND), True, "previous release missing"),
     ],
 )  # fmt: skip
 def test_plan_skips_with_reason(gh: Gh, enabled: bool, reason: str) -> None:
     plan = drill.make_plan(gh, deploys_enabled=enabled)
     assert (plan.state, plan.reason) == ("skipped", reason)
+
+
+def test_plan_other_release_errors_fail_loudly() -> None:
+    """Verifier finding 8: an auth or network error is not a quiet 'release missing' skip."""
+    with pytest.raises(subprocess.CalledProcessError):
+        drill.make_plan(ready_gh(release_error="HTTP 401: Bad credentials"), deploys_enabled=True)
 
 
 def test_plan_deploys_off_never_calls_gh() -> None:
@@ -146,15 +176,15 @@ def test_result_target_is_staging_only() -> None:
     ("back_ok", "forward_ok", "outcome", "left_on"),
     [
         (True, True, "pass", "v1.1.0"),
-        (False, True, "fail", "v1.1.0"),
-        (True, False, "fail", "v1.0.0"),
+        (False, True, "fail", "v1.1.0"),  # the forward deploy passed its smoke test
+        (True, False, "fail", None),  # forward may have deployed B and failed smoke: unknown
         (False, False, "fail", None),
     ],
 )
 def test_outcome_and_left_on(
     back_ok: bool, forward_ok: bool, outcome: str, left_on: str | None
 ) -> None:
-    result = drill.summarise(back_ok, forward_ok, "u1", "u2", current="v1.1.0", previous="v1.0.0")
+    result = drill.summarise(back_ok, forward_ok, "u1", "u2", current="v1.1.0")
     assert (result.outcome, result.left_on, result.back_run, result.forward_run) == (
         outcome,
         left_on,
@@ -167,35 +197,57 @@ def test_outcome_and_left_on(
 
 
 def test_step_dispatches_finds_and_watches() -> None:
-    found = [{"databaseId": 7, "displayTitle": "rollback staging v1.0.0 drill 5-back", "url": "u7"}]
-    gh = Gh(found=found)
-    assert drill.step("v1.0.0", "5-back", gh, sleep=lambda _: None) == (True, "u7")
+    gh = Gh(found=found_for())
+    assert drill.step("v1.0.0", "5-1-back", gh, sleep=no_sleep) == (True, "a")
     assert gh.calls[0] == [
         "gh", "workflow", "run", "rollback.yml",
-        "-f", "target=staging", "-f", "tag=v1.0.0", "-f", "drill_id=5-back",
+        "-f", "target=staging", "-f", "tag=v1.0.0", "-f", "drill_id=5-1-back",
     ]  # fmt: skip
-    assert ["gh", "run", "watch", "7", "--exit-status"] in gh.calls
+    assert ["gh", "run", "watch", "1", "--exit-status"] in gh.calls
 
 
 def test_step_fails_when_watch_fails() -> None:
-    found = [{"databaseId": 7, "displayTitle": "rollback staging v1.0.0 drill 5-back", "url": "u7"}]
-    assert drill.step("v1.0.0", "5-back", Gh(found=found, failing_watch=["7"]), lambda _: None) == (
-        False,
-        "u7",
-    )
+    gh = Gh(found=found_for(), failing=[("gh", "run", "watch", "1")])
+    assert drill.step("v1.0.0", "5-1-back", gh, no_sleep) == (False, "a")
+
+
+@pytest.mark.parametrize(
+    "failing",
+    [("gh", "workflow", "run"), ("gh", "run", "list", "--workflow", "rollback.yml", "--event")],
+    ids=["dispatch", "run-list"],
+)
+def test_step_fails_instead_of_raising_on_gh_errors(failing: tuple[str, ...]) -> None:
+    """Verifier finding 1: a gh error in one step must not skip the next step or the alert."""
+    gh = Gh(found=found_for(), failing=[failing])
+    assert drill.step("v1.0.0", "5-1-back", gh, no_sleep) == (False, None)
+
+
+def test_step_matches_the_full_staging_title_only() -> None:
+    """Verifier finding 6: a production run with the same drill id is never watched."""
+    found = [{"databaseId": 9, "displayTitle": "rollback production v1.0.0 drill 5-1-back"}]
+    gh = Gh(found=found)
+    assert drill.step("v1.0.0", "5-1-back", gh, no_sleep) == (False, None)
+    assert not gh.made("gh", "run", "watch")
 
 
 def test_step_times_out_when_the_run_never_appears() -> None:
     naps: list[float] = []
-    gh = Gh(found=[{"databaseId": 8, "displayTitle": "rollback staging v1 drill 4-back"}])
-    assert drill.step("v1.0.0", "5-back", gh, sleep=naps.append) == (False, None)
+    gh = Gh(found=[{"databaseId": 8, "displayTitle": "rollback staging v1.0.0 drill 4-1-back"}])
+    assert drill.step("v1.0.0", "5-1-back", gh, sleep=naps.append) == (False, None)
     assert sum(naps) >= drill.POLL_LIMIT
-    assert not [c for c in gh.calls if c[:3] == ["gh", "run", "watch"]]
+    assert not gh.made("gh", "run", "watch")
 
 
-def test_run_rejects_a_non_numeric_run_id() -> None:
+# --- main ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["run", "--run-id", "5; rm -rf /"], ["run", "--run-id", "5", "--attempt", "1x"]],
+)
+def test_run_rejects_non_numeric_ids(argv: list[str]) -> None:
     with pytest.raises(SystemExit) as exit_info:
-        drill.main(["run", "--run-id", "5; rm -rf /"], runner=Gh())
+        drill.main(argv, runner=Gh())
     assert exit_info.value.code == 2
 
 
@@ -203,10 +255,40 @@ def test_run_writes_outputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     out = tmp_path / "out"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     monkeypatch.setenv("DEPLOY_ENABLED", "true")
-    found = [
-        {"databaseId": 1, "displayTitle": "rollback staging v1.0.0 drill 5-back", "url": "a"},
-        {"databaseId": 2, "displayTitle": "rollback staging v1.1.0 drill 5-forward", "url": "b"},
-    ]
-    gh = Gh(deploys=runs("deploy-staging v1.1.0", "deploy-staging v1.0.0"), found=found)
-    assert drill.main(["run", "--run-id", "5"], runner=gh, sleep=lambda _: None) == 0
+    gh = ready_gh(found=found_for())
+    assert drill.main(["run", "--run-id", "5"], runner=gh, sleep=no_sleep) == 0
     assert "outcome=pass\nleft_on=v1.1.0\n" in out.read_text()
+
+
+def test_rerun_attempt_gets_its_own_drill_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verifier finding 3: a re-run never matches the previous attempt's rollback runs."""
+    monkeypatch.setenv("DEPLOY_ENABLED", "true")
+    gh = ready_gh(found=found_for(attempt="1") + found_for(attempt="2"))
+    assert drill.main(["run", "--run-id", "5", "--attempt", "2"], runner=gh, sleep=no_sleep) == 0
+    ids = [c[-1] for c in gh.made("gh", "workflow", "run")]
+    assert ids == ["drill_id=5-2-back", "drill_id=5-2-forward"]
+    assert ["gh", "run", "watch", "1", "--exit-status"] not in gh.calls
+
+
+def test_failed_dispatch_still_runs_forward_and_alerts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verifier finding 1: back-step dispatch error -> forward still runs, alert still opens."""
+    monkeypatch.setenv("DEPLOY_ENABLED", "true")
+    gh = ready_gh(found=found_for(), failing=[("gh", "workflow", "run", "rollback.yml", "-f",
+                                               "target=staging", "-f", "tag=v1.0.0")])  # fmt: skip
+    assert drill.main(["run", "--run-id", "5"], runner=gh, sleep=no_sleep) == 1
+    tags = [c[7] for c in gh.made("gh", "workflow", "run")]
+    assert tags == ["tag=v1.0.0", "tag=v1.1.0"]
+    assert len(gh.made("gh", "issue", "create")) == 1
+
+
+def test_repeat_failure_comments_on_the_open_alert(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verifier finding 5: a still-open alert gets this week's links as a comment."""
+    monkeypatch.setenv("DEPLOY_ENABLED", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "me/demo")
+    open_issues = json.dumps([{"number": 3, "title": drill.ALERT_TITLE, "url": "u3"}])
+    gh = ready_gh(found=found_for(), failing=[("gh", "run", "watch", "1")], open_issues=open_issues)
+    assert drill.main(["run", "--run-id", "5"], runner=gh, sleep=no_sleep) == 1
+    assert not gh.made("gh", "issue", "create")
+    (comment,) = gh.made("gh", "issue", "comment")
+    assert comment[3] == "u3"
+    assert "actions/runs/5" in comment[comment.index("--body") + 1]

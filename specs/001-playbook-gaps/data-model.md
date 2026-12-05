@@ -7,7 +7,7 @@ artefacts they publish.
 | Field | Type | Rule |
 |---|---|---|
 | tag | str | Matches `^v\d+\.\d+\.\d+(-rc\d+)?$`, otherwise the run is ignored |
-| deployed_at | datetime | From the run's `createdAt` |
+| deployed_at | str | The run's `createdAt` (ISO 8601 UTC, so it sorts as text) |
 | source | `deploy` \| `rollback` | Which workflow put it on staging; drill runs are excluded |
 
 ## DrillPlan
@@ -21,14 +21,15 @@ artefacts they publish.
 ## DrillResult
 | Field | Type | Rule |
 |---|---|---|
-| outcome | `pass` \| `fail` \| `skipped` | `pass` only if both runs succeeded |
+| outcome | `pass` \| `fail` | `pass` only if both runs succeeded (a skip is a `DrillPlan`, not a result) |
 | back_run / forward_run | URL \| None | |
-| left_on | str \| None | The release staging is on at the end (current if forward succeeded) |
+| left_on | str \| None | `current` when the forward run passed its smoke test; otherwise None ("unknown, check staging"), because a failed run may already have deployed |
 | target | literal `staging` | Constant; any other value raises before a `gh` call (AC-004) |
 
 State transitions: `planned → back → forward → pass`. A failure at `back`
-still goes to `forward`. A failure at either step gives `fail` and an
-alert issue.
+(including a gh error while starting or finding the run) still goes to
+`forward`. A failure at either step gives `fail` and an alert issue, or a
+comment on it while it is still open.
 
 ## IntentSource
 | Field | Type | Rule |

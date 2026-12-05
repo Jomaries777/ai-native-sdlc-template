@@ -30,9 +30,9 @@ def scenario(
     if deploys is None:
         deploys = history(f"deploy-staging {CURRENT}", f"deploy-staging {PREVIOUS}")
     found = [
-        {"databaseId": 101, "displayTitle": f"rollback staging {PREVIOUS} drill {RUN_ID}-back",
+        {"databaseId": 101, "displayTitle": f"rollback staging {PREVIOUS} drill {RUN_ID}-1-back",
          "url": "https://github.com/me/demo/actions/runs/101"},
-        {"databaseId": 102, "displayTitle": f"rollback staging {CURRENT} drill {RUN_ID}-forward",
+        {"databaseId": 102, "displayTitle": f"rollback staging {CURRENT} drill {RUN_ID}-1-forward",
          "url": "https://github.com/me/demo/actions/runs/102"},
     ]  # fmt: skip
     return [
@@ -43,7 +43,8 @@ def scenario(
         },
         {"match": ["run", "list", "--workflow", "rollback.yml", "--event"], "stdout": found},
         {"match": ["release", "view"], "stdout": {"tagName": PREVIOUS},
-         "exit": 0 if release_exists else 1},
+         "exit": 0 if release_exists else 1,
+         "stderr": "" if release_exists else "release not found\n"},
         {"match": ["workflow", "run", "rollback.yml"], "stdout": ""},
         {"match": ["run", "watch", "101"], "exit": back_exit},
         {"match": ["run", "watch", "102"], "exit": forward_exit},

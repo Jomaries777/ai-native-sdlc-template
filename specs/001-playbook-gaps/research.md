@@ -69,9 +69,10 @@ Each entry: Decision, Rationale, Alternatives considered.
 ## R4. Running the rollback and waiting for it
 
 - **Decision**: `drill.py run` dispatches
-  `gh workflow run rollback.yml -f target=staging -f tag=<A> -f drill_id=<run_id>-back`.
+  `gh workflow run rollback.yml -f target=staging -f tag=<A> -f drill_id=<run_id>-<attempt>-back`
+  (the attempt number keeps a re-run from matching the earlier attempt's runs).
   It polls `gh run list --workflow rollback.yml --json databaseId,displayTitle`
-  (every 10 s, up to 2 min) for the run whose title holds the drill id, then
+  (every 10 s, up to 2 min) for the run titled exactly `rollback staging <tag> drill <id>`, then
   waits with `gh run watch <id> --exit-status`. It does the same for `<B>`
   with `-forward`. The forward step always runs, even after a failed back
   step. `target` is a constant in the script, never an argument.

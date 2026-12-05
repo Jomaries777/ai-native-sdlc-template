@@ -164,6 +164,15 @@ the code that drifts from this plan.
 - `drill.py` imports its sibling `gh_cli`; unit tests add `scripts/` to `sys.path`.
 - AC-004 checks every gh argument, alert text included, so the alert never says
   "production".
+- After the verifier pass: each step catches gh errors so the forward step and
+  the alert always happen; drill ids carry `$GITHUB_RUN_ATTEMPT`; runs match by
+  full title; `left_on` is only claimed after a passing forward run; a repeat
+  failure comments on the open alert; a `gh release view` error other than
+  "not found" fails the job; `rollback.yml` rejects `drill_id` unless the
+  target is staging; `gh_cli.run` echoes gh's stderr.
+- Known limit (not fixed): a human staging deploy started *during* a drill can be
+  cancelled or overwritten (one pending run per concurrency group, R4); a job
+  timeout raises no alert issue (the red run is the signal).
 ### Lane 2
 ### Lane 3
 ### Lane 4
