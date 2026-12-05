@@ -251,3 +251,52 @@ three problems, each fixed with a failing test first, plus a new guard:
   clears that bot's cache first. Choosing only some agents warns which ones
   have no bot, and a missing config names both files it tried. The spec now
   covers this in TPL-032 and the new abuse case TPL-046.
+- **Part B as a map:** the prompts now do their own branches and commits.
+  Prompts 1–6 create the constitution or spec branch and commit after you
+  agree; prompt 8 opens the plan-review PR; prompt 9 creates the Lane 0
+  branch. Part B shrank to one table (step → prompt → where → what you do)
+  plus what a prompt can't do: pushing the constitution and spec branches
+  (Antigravity has no bot login in the project folder, and its rules forbid
+  your login), setting up lane worktrees (they must exist before the agent
+  starts in them), reviewing and cleaning up after a merge, and the release
+  tag (gate 3). The push command refuses to run on `main`. Antigravity's
+  project-folder commits use `git -c user.name=antigravity-agent`, never
+  `git config`, so your own commits keep your name. Spec branches commit even
+  though `make test` reports the not-yet-written acceptance tests (superseded
+  the same day: see "AC gate and the spec PR" below).
+- **Part B as numbered steps:** Part B is now steps 1-13 in the order you do
+  them. Each step lists, in sequence, the prompt to paste, the command to run
+  and what you decide. Lane checks happen inside each lane's folder, because
+  its branch is checked out there: Prompt 15 (verifier) and Prompt 16 run in a
+  fresh session in that folder, one lane at a time. From the project folder
+  on `main`, the guard would block the lane push and the verifier would diff
+  `main` against itself. Prompt 16 now handles one lane; the plan.md fold
+  moved to a new Prompt 17 (step 12). Prompt 9 commits Lane 0 as
+  claude-agent with `git -c`, never `git config`. The intent-to-spec shortcut
+  checks out the draft spec PR and still does clarify, plan and tasks.
+- **Prompts inside the steps:** each Part B step now shows the full prompt
+  to paste, in place, so you never jump to another part. Prompt 9 appears in
+  both step 8 (Lane 0) and step 10. Part C keeps only the prompts used
+  outside the steps (bug fix, pre-PR check, PR fix, session close, trim
+  CLAUDE.md), without numbers.
+
+## AC gate and the spec PR (2026-12-05)
+- **Bug:** `check_ac_coverage.py` failed as soon as a spec had an `AC-NNN`
+  without an acceptance test. `acceptance` is a required check in CI and in
+  the bootstrap's `main` ruleset, so the spec PR (gate 1), the plan-review PR
+  and every lane PR before the last could not merge. Reproduced first by
+  `test_tpl_014_spec_pr_without_acceptance_tests_passes`.
+- **Fix:** the gate reads the `**Status**:` line Spec Kit already writes in
+  spec.md. Draft, Approved and Building only list the untested `AC-NNN`;
+  Done, or no Status line, requires every test; any other value fails, so a
+  typo can't switch the gate off. Only a column-0 Status line before the
+  first `## ` heading counts, so body text such as "Status: draft or
+  published" can't make a spec without the header line lenient. The
+  `[abuse]` check applies at every status.
+  The Part B step 12 prompt (finish the feature) sets Done.
+- **Rejected:** strict only on a release tag (a forgotten test would surface
+  only at gate 3, and it would block releasing a half-built feature behind a
+  flag); strict once the Lanes table's files exist (parses free-form
+  tasks.md, and still fails lane PRs before the last one). No workflow or
+  ruleset change was needed. The reproduction test clears `GITHUB_REF_TYPE`
+  from when the tag-only design was still open; the gate never reads it.

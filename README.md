@@ -12,8 +12,8 @@ Agents do everything else, inside guardrails that run on every edit, commit
 and pull request.
 
 - [Part A: Set up a new project](#part-a-set-up-a-new-project) (details in [SETUP.md](SETUP.md))
-- [Part B: Build a feature with Spec Kit](#part-b-build-a-feature-with-spec-kit)
-- [Part C: Prompt templates](#part-c-prompt-templates)
+- [Part B: Build a feature, step by step](#part-b-build-a-feature-step-by-step)
+- [Part C: Other prompts](#part-c-other-prompts)
 - [Part D: Everyday commands](#part-d-everyday-commands)
 - [What's inside](#whats-inside)
 
@@ -39,148 +39,253 @@ blocks, if you'd rather do them by hand.
 
 ---
 
-## Part B: Build a feature with Spec Kit
+## Part B: Build a feature, step by step
 
-Every feature follows the same path. Antigravity writes the planning files,
-Claude Code builds, and nothing reaches `main` without you.
+Do the steps in order. Each line tells you what to do next:
 
-The bash blocks below share a few variables. A feature spans several
-sessions, so whenever you open a new terminal, set them again first:
+- **Paste:** copy the prompt shown into the agent named, filling in the
+  `<angle brackets>`.
+- **Run:** type the command in a terminal, in your project folder unless the
+  step says otherwise.
+- **You:** read, answer or merge. Only you merge, and the three gates are
+  marked.
+
+The agents create their own branches and commits; they never merge. The
+examples use a feature with the slug `csv-export` that Spec Kit numbers
+`001`.
+
+### Step 1. Constitution (once per project)
+
+1. **Paste** this prompt into Antigravity:
+
+   ```text
+   /speckit-constitution Create principles for a solo Python project:
+   - Spec first: no code without an approved spec.md and plan.md.
+   - Tests first for bug fixes; every new function has a test.
+   - Simplicity: standard library first, add a dependency only with a stated reason.
+   - Security: follow .claude/claude-security-guidance.md; every spec has at least one [abuse] acceptance criterion.
+   - Small changes: one feature per branch, PRs under about 400 lines.
+   - Python 3.12, type hints, src/ layout, ruff + mypy + pytest via `make test`.
+   Work on a new branch docs/constitution from an up-to-date main; if it
+   already exists, stop and ask me. Show me the result; once I agree, commit
+   .specify/memory/constitution.md as "docs: project constitution".
+   Do not push.
+   ```
+
+2. **You:** read `.specify/memory/constitution.md`, ask for changes, then tell
+   the agent it's OK. It commits on the branch `docs/constitution`.
+3. **Run** this to push the branch and open its PR. Antigravity has no bot
+   login in your project folder, so pushing is your job. It refuses to push
+   `main`:
+
+   ```bash
+   BRANCH=$(git branch --show-current); echo "$BRANCH"
+   if [ "$BRANCH" = main ]; then echo "On main: the commits belong on the agent's branch, stop here."
+   else git push -u origin "$BRANCH" && gh pr create --fill; fi
+   ```
+
+4. **You:** merge the PR on GitHub.
+5. **Run:** `git switch main && git pull && git branch -d docs/constitution`
+
+### Step 2. Intent
+
+1. **Paste** this prompt into Antigravity or Claude Code, with your idea and
+   slug (e.g. `csv-export`):
+
+   ```text
+   /write-intent <one or two sentences about your idea>
+   Use "<slug>" as the short slug. First create the branch spec/<slug> from an
+   up-to-date main; if it already exists, stop and ask me. Once I've corrected
+   the intent, commit intents/<slug>.md as "intent: <slug>".
+   ```
+
+   If the command doesn't appear, start with "Use the write-intent skill to".
+
+2. **You:** answer its questions (at most 5) and correct the intent. It
+   commits on the branch `spec/<slug>`.
+
+Shortcut: once Claude is installed
+([SETUP.md step 3](SETUP.md#3-connect-claude-to-github)), merge just the
+intent to `main` through a PR, and the `intent-to-spec` workflow opens a
+draft spec PR for you. **Run** `gh pr checkout <number>` on it, then do step
+3.2 (clarify), steps 4 and 5, and in step 6 **run** only `git push`: the PR
+already exists.
+
+### Step 3. Specify and clarify
+
+1. **Paste** this prompt into Antigravity. Spec Kit creates
+   `specs/001-csv-export/`:
+
+   ```text
+   /speckit-specify Using intents/<slug>.md as the source, write the spec.
+   Use "<slug>" as the feature's short name.
+   Include user stories, acceptance criteria in Given/When/Then form, each with
+   an ID (AC-001, AC-002, ...), edge cases, and non-functional needs (speed,
+   security, errors). Flag anything that conflicts with the constitution instead
+   of guessing. Apply the spec-policy skill, including at least one [abuse]
+   criterion. Do not choose a tech stack yet.
+   Stay on the branch spec/<slug>. Then git mv intents/<slug>.md into the spec
+   folder you just created, as intent.md. Do not commit yet.
+   ```
+
+2. **Paste** this prompt:
+
+   ```text
+   /speckit-clarify Ask me the questions that would most change the spec,
+   one at a time, at most 5. Write my answers back into spec.md.
+   Keep the "**Status**: Draft" line near the top of spec.md. Run `make test`:
+   it lists the AC-NNN without tests and still passes; the lanes add those tests.
+   Then commit the spec folder and the moved intent as "spec: <slug>".
+   ```
+
+3. **You:** answer its questions (at most 5). It commits the spec.
+
+Older Spec Kit versions spell the commands `/speckit.specify`; this
+template's version uses `/speckit-specify`.
+
+### Step 4. Plan
+
+1. **Paste** this prompt into Antigravity, with your tech choices:
+
+   ```text
+   /speckit-plan Tech: Python 3.12, <framework e.g. FastAPI / Typer / Django>,
+   <database e.g. SQLite>, pytest. Deploy target: <e.g. Fly.io / a VPS / none yet>.
+   For each design choice, list one alternative you rejected and why.
+   List the riskiest parts and how we will test them.
+   Standard library first: give a reason for every new dependency.
+   Keep the plan buildable in one or two weekends; split the feature if not.
+   When I've read it, run `make test`, then commit the spec folder as
+   "plan: <slug>".
+   ```
+
+2. **You:** read `plan.md` and say when it's OK. It commits.
+
+### Step 5. Tasks and lanes
+
+1. **Paste** this prompt into Antigravity:
+
+   ```text
+   /speckit-tasks Break the plan into tasks of at most 1–2 hours each.
+   Each task names the files it touches and the test that proves it is done.
+   Put test tasks before the code they test. Add one acceptance-test task per
+   AC-NNN in spec.md (tests/acceptance/test_ac_NNN_*.py, marked
+   @pytest.mark.acceptance, driving the app from outside).
+   Mark a task [P] only if it touches no file that another [P] task touches
+   and does not depend on an unfinished task.
+   Then group tasks into lanes and add a "Lanes" table at the top of tasks.md
+   (columns: lane, task ids, files, owner, branch):
+   - Lane 0: shared setup that must land first (models, interfaces, config).
+     Owner: Claude Code.
+   - Lanes 1–3: independent [P] groups, riskiest first. Owner: Claude Code.
+   - Lane 4 and up: overflow, low-risk and isolated work (docs, tests for
+     finished code, CLI help text, small UI). Owner: Antigravity.
+   Branch names: feat/<NNN>-lane<N>. No two lanes may share a file.
+   ```
+
+2. When it's done, **paste** this one:
+
+   ```text
+   /speckit-analyze Check spec.md, plan.md and tasks.md against each other
+   and the constitution. List gaps and contradictions only; do not fix them yet.
+   Then ask me which to fix, fix those, run `make test`, and commit the spec
+   folder as "tasks: <slug>". Leave spec.md's Status at Draft. Do not push.
+   ```
+
+3. **You:** pick which gaps to fix. It fixes them and commits.
+
+### Step 6. Spec PR (gate 1)
+
+1. **Run** the same push command as in step 1:
+
+   ```bash
+   BRANCH=$(git branch --show-current); echo "$BRANCH"
+   if [ "$BRANCH" = main ]; then echo "On main: the commits belong on the agent's branch, stop here."
+   else git push -u origin "$BRANCH" && gh pr create --fill; fi
+   ```
+
+2. **You:** read the four files in the PR (intent, spec, plan, tasks). Every
+   acceptance criterion has an ID (`AC-001`, ...) in Given/When/Then form,
+   and at least one is tagged `[abuse]`. While spec.md's Status is Draft,
+   `make acceptance` only lists the AC-NNN that have no test yet, so this PR
+   and the lane PRs pass; step 12 sets it to Done.
+3. **Gate 1:** merge it. From here the agents build exactly what it says.
+4. **Run:** `git switch main && git pull && git branch -d spec/<slug>`
+
+### Step 7. Plan review
+
+1. **Run:** `claude`
+2. **You:** press Shift+Tab until the status line says plan mode.
+3. **Paste** this prompt, with your spec folder:
+
+   ```text
+   Read CLAUDE.md, .specify/memory/constitution.md and everything in
+   specs/<NNN-feature-name>/. Another agent wrote plan.md and tasks.md.
+   Before any code:
+   1. List risks, missing steps and anything that contradicts the spec.
+   2. Say which rejected alternatives you'd reconsider and why.
+   3. Check the Lanes table in tasks.md: no file appears in two lanes, Lane 0
+      holds every shared model, interface and config, and each [P] task
+      really has no dependency on another lane. Propose fixes.
+   4. Recommend how many lanes to run in parallel this session (max 3 for
+      Claude Code, plus overflow for Antigravity).
+   Do not edit code yet. Once I agree the changes, create the branch
+   docs/<NNN>-plan-review from an up-to-date main (if it exists, stop and ask
+   me), update plan.md and tasks.md,
+   commit, push it and open a PR with `gh pr create`. Do not merge.
+   ```
+
+4. **You:** agree the changes. Claude updates `plan.md` and opens a PR.
+5. **You:** merge it, then type `/exit` to leave Claude Code.
+6. **Run:** `git switch main && git pull`
+
+### Step 8. Lane 0 (shared code, alone)
+
+Lane 0 holds the models, interfaces and config every other lane needs, so it
+lands first, in your project folder.
+
+1. **Run:** `claude`
+2. **Paste** this prompt with `<N>` = 0 and your spec. It creates
+   `feat/001-lane0`, builds and pushes:
+
+   ```text
+   You own Lane <N> of specs/<NNN-feature-name>/tasks.md, on branch
+   feat/<NNN>-lane<N>. Other agents are working on the other lanes at the same time.
+   - If this folder isn't on that branch yet (Lane 0), create it from an
+     up-to-date main. If this folder's git user isn't claude-agent, commit with
+     `git -c user.name=claude-agent -c user.email=you+claude@example.com commit`;
+     never change git config.
+   - Only touch the files listed for Lane <N>. If you need another file, stop and ask me.
+   - For each task: write or update the test first, then the code.
+   - Run `make test` after each task and fix failures before moving on. For UI
+     tasks, open the page with Playwright, screenshot it, compare with
+     specs/<feature>/mock/ and fix differences first.
+   - Commit after each task with a message naming the task id, as claude-agent
+     with a trailer naming the model (e.g. "Model: claude-opus-5-5").
+   - If you must diverge from plan.md, write the change in a
+     "Lane <N> notes" section of plan.md, not elsewhere in it.
+   Done = every Lane <N> task committed, `make test` green, branch pushed.
+   Do not merge.
+   ```
+
+3. Do steps [11.1 to 11.7](#step-11-check-and-merge-each-lane-gate-2) here,
+   in this folder and terminal: cross-check, open the PR, merge it.
+4. **Run**:
+
+   ```bash
+   git switch main && git pull && git branch -d feat/001-lane0
+   ```
+
+### Step 9. Set up the lane folders
+
+Each parallel lane gets its own folder next to your project, on its own
+branch, committing as `claude-agent` and pushing as Claude's bot instead of
+your login. Start with two lanes, and add a third only while your reviews
+keep up. **Run**, with your spec's number and lanes:
 
 ```bash
-NAME=$(basename "$(git rev-parse --show-toplevel)")   # your project folder
-SLUG=csv-export                                       # this feature's short name
-SPEC=$(ls -d specs/*-"$SLUG" 2>/dev/null | tail -1)   # set by B3, e.g. specs/001-csv-export
-NNN=$(basename "$SPEC" | cut -d- -f1)                 # e.g. 001
-echo "NAME=$NAME SLUG=$SLUG SPEC=$SPEC NNN=$NNN"
-```
-
-| Step | Where | You get | Gate |
-| --- | --- | --- | --- |
-| B1 Constitution | Antigravity | `.specify/memory/constitution.md` | once per project |
-| B2 Intent | Antigravity or Claude Code | `intents/<slug>.md` | you correct it |
-| B3 Specify + clarify | Antigravity | `specs/NNN-<slug>/spec.md` | |
-| B4 Plan | Antigravity | `plan.md` | |
-| B5 Tasks + analyze | Antigravity | `tasks.md` with lanes | **Gate 1**: merge the spec PR |
-| B6 Plan review | Claude Code, plan mode | fixes to `plan.md` | |
-| B7 Build lanes | Claude Code (+ Antigravity overflow) | one branch per lane | |
-| B8 Verify + PR | Claude Code | one PR per lane | **Gate 2**: you merge |
-| B9 Release | you | tag `vX.Y.Z` | **Gate 3**: you push the tag |
-
-The prompts for every step are in [Part C](#part-c-prompt-templates). Older
-Spec Kit versions spell the commands `/speckit.specify`; this template's
-version uses `/speckit-specify`.
-
-### B1. Write the constitution (once per project)
-
-The template ships Spec Kit's blank constitution. Fill it once:
-
-```bash
-git switch main && git pull
-git switch -c docs/constitution
-```
-
-In Antigravity, run [Prompt 1](#1-constitution-antigravity-once), read the
-result, then:
-
-```bash
-git add .specify/memory/constitution.md
-git commit -m "docs: project constitution"
-git push -u origin docs/constitution && gh pr create --fill
-```
-
-### B2. Capture the intent
-
-Start a spec branch, then describe the idea in plain words:
-
-```bash
-SLUG=csv-export                      # short name for the feature
-git switch main && git pull
-git switch -c "spec/$SLUG"
-```
-
-Run [Prompt 2](#2-intent-write-intent-skill). The `write-intent` skill asks
-up to 5 questions and writes `intents/$SLUG.md`. Correct it, then:
-
-```bash
-git add "intents/$SLUG.md" && git commit -m "intent: $SLUG"
-```
-
-Shortcut: merge just the intent to `main` instead, and once Claude is
-installed ([SETUP.md step 3](SETUP.md#3-connect-claude-to-github)) the `intent-to-spec` workflow opens a draft spec PR for you.
-
-### B3. Specify and clarify
-
-Run [Prompt 3](#3-specify-antigravity) and then
-[Prompt 4](#4-clarify-antigravity). Spec Kit creates `specs/NNN-<slug>/`.
-Move the intent next to its spec and commit:
-
-```bash
-SPEC=$(ls -d specs/*-"$SLUG" 2>/dev/null | tail -1)
-[ -n "$SPEC" ] || SPEC=$(ls -dt specs/*/ | head -1)     # Spec Kit picked another name
-SPEC=${SPEC%/}; echo "$SPEC"                            # e.g. specs/001-csv-export
-NNN=$(basename "$SPEC" | cut -d- -f1)
-git mv "intents/$SLUG.md" "$SPEC/intent.md"
-git add "$SPEC" && git commit -m "spec: $SLUG"
-```
-
-Read `spec.md`. Every acceptance criterion has an ID (`AC-001`, ...) in
-Given/When/Then form, and at least one is tagged `[abuse]`; `make acceptance`
-fails otherwise.
-
-### B4. Plan
-
-Run [Prompt 5](#5-plan-antigravity), read `plan.md`, then:
-
-```bash
-git add "$SPEC" && git commit -m "plan: $SLUG"
-```
-
-### B5. Tasks, lanes and analysis (gate 1)
-
-Run [Prompt 6](#6-tasks-lanes-and-analyze-antigravity): `/speckit-tasks`
-splits the plan into tasks of 1–2 hours grouped into lanes, then
-`/speckit-analyze` lists gaps between spec, plan and tasks. Fix what it
-finds, then open the spec PR:
-
-```bash
-git add "$SPEC" && git commit -m "tasks: $SLUG"
-git push -u origin "spec/$SLUG"
-gh pr create --title "spec: $SLUG" --body "Intent, spec, plan and tasks for $SPEC."
-```
-
-Read the four files in the PR. **Merging it is gate 1**: the agents build
-exactly what it says.
-
-### B6. Review the plan with Claude Code
-
-```bash
-git switch main && git pull
-claude
-```
-
-Press Shift+Tab until the status line says plan mode, then paste
-[Prompt 8](#8-plan-and-lane-review-claude-code-plan-mode). Agree the changes,
-let Claude update `plan.md`, and merge that through a small PR.
-
-### B7. Build: Lane 0 first, then lanes in parallel
-
-**Lane 0** (shared models, interfaces and config) lands alone, in your main
-folder:
-
-```bash
-git switch main && git pull                 # includes the plan fixes from B6
-git switch -c "feat/$NNN-lane0"
-claude                                      # paste Prompt 9 with Lane 0
-```
-
-Then verify it, open its PR and merge it (B8). **Lanes 1–3** then run side by
-side, one worktree and one Claude Code session each. Start with two lanes,
-and add a third only while your reviews keep up:
-
-```bash
-git switch main && git pull
-for N in 1 2; do
+NNN=001                                     # from specs/001-csv-export
+git switch main && git pull                 # includes Lane 0 and the plan fixes
+for N in 1 2; do                            # the Claude Code lanes in tasks.md
   DIR="../$(basename "$PWD")-lane$N"
   git worktree add "$DIR" -b "feat/$NNN-lane$N"
   git -C "$DIR" config extensions.worktreeConfig true
@@ -192,21 +297,15 @@ for N in 1 2; do
 done
 ```
 
-`AGENT_BOT=claude` makes the lane push as Claude's own bot when you created one
+`AGENT_BOT=claude` pushes as Claude's own bot when you created one
 ([SETUP.md step 5](SETUP.md#5-give-the-agents-their-own-github-identity-before-parallel-lanes)),
 and as the shared bot otherwise.
 
-Open one terminal per lane and paste [Prompt 9](#9-build-one-lane-claude-code-one-session-per-worktree)
-with that lane's number:
+If `tasks.md` has an overflow lane for Antigravity (Lane 4), **run** this too,
+so it commits as `antigravity-agent` and pushes as its own bot:
 
 ```bash
-cd ../"$NAME"-lane1 && uv sync && claude
-```
-
-Overflow work (docs, help text, small isolated tasks) can go to Antigravity
-as Lane 4, with its own author and bot:
-
-```bash
+NNN=001
 DIR="../$(basename "$PWD")-lane4"
 git worktree add "$DIR" -b "feat/$NNN-lane4"
 git -C "$DIR" config extensions.worktreeConfig true
@@ -217,43 +316,140 @@ git -C "$DIR" config --worktree --add credential.https://github.com.helper \
   '!f() { test "$1" = get && echo username=x-access-token && echo "password=$(AGENT_BOT=antigravity uv run -q "$(git rev-parse --show-toplevel)/scripts/agent_token.py")"; }; f'
 ```
 
-Open that folder as its own Antigravity workspace and paste
-[Prompt 14](#14-overflow-lane-antigravity).
+### Step 10. Build the lanes in parallel
 
-Unfinished work can still merge: put it behind a flag in
-`src/<package>/flags.toml` (default `false`) and list the flag in `NEXT.md`.
+1. For each Claude Code lane, open a new terminal tab in your project folder
+   (in PyCharm: the **+** in the Terminal panel). **Run** (lane 1 shown):
 
-### B8. Verify, open the PR, merge (gate 2)
+   ```bash
+   cd ../"$(basename "$PWD")"-lane1 && uv sync && claude
+   ```
 
-No lane is reviewed by the agent that wrote it. From your main folder, run
-[Prompt 15](#15-cross-check-a-lane-claude-code-verifier) on each lane, then
-[Prompt 16](#16-integrate-the-lanes-claude-code) to open the PRs one at a time.
-Watch a PR's checks from the terminal:
+2. **Paste** the same prompt as in step 8, with that lane's number:
 
-```bash
-gh pr list
-gh pr checks <number> --watch
-gh pr diff <number> | less
-```
+   ```text
+   You own Lane <N> of specs/<NNN-feature-name>/tasks.md, on branch
+   feat/<NNN>-lane<N>. Other agents are working on the other lanes at the same time.
+   - If this folder isn't on that branch yet (Lane 0), create it from an
+     up-to-date main. If this folder's git user isn't claude-agent, commit with
+     `git -c user.name=claude-agent -c user.email=you+claude@example.com commit`;
+     never change git config.
+   - Only touch the files listed for Lane <N>. If you need another file, stop and ask me.
+   - For each task: write or update the test first, then the code.
+   - Run `make test` after each task and fix failures before moving on. For UI
+     tasks, open the page with Playwright, screenshot it, compare with
+     specs/<feature>/mock/ and fix differences first.
+   - Commit after each task with a message naming the task id, as claude-agent
+     with a trailer naming the model (e.g. "Model: claude-opus-5-5").
+   - If you must diverge from plan.md, write the change in a
+     "Lane <N> notes" section of plan.md, not elsewhere in it.
+   Done = every Lane <N> task committed, `make test` green, branch pushed.
+   Do not merge.
+   ```
 
-If a PR touches UI, look at the screenshots comment, then approve them:
+3. For Lane 4, open the `-lane4` folder as its own Antigravity workspace and
+   **paste** this prompt:
 
-```bash
-gh pr edit <number> --add-label ui-approved
-```
+   ```text
+   You own Lane <N> of specs/<NNN-feature-name>/tasks.md on branch
+   feat/<NNN>-lane<N>. Claude Code agents are building other lanes at the same time.
+   Follow .agent/rules and CLAUDE.md. Only touch the files listed for Lane <N>.
+   Use Planning mode: show me your plan for this lane before editing anything.
+   Then for each task: test first, code, `make test`, commit naming the task id.
+   If you need a file outside your lane, stop and ask me.
+   Push the branch when done. Do not merge or open a PR.
+   ```
 
-Merge on GitHub (gate 2). Then clean up that lane:
+   Then open a terminal
+   tab in your project folder for step 11 and **run**
+   `cd ../"$(basename "$PWD")"-lane4`.
+4. **You:** answer when an agent stops to ask (for example, it needs a file
+   outside its lane). Each one pushes its branch when done.
 
-```bash
-git switch main && git pull
-git worktree remove ../"$NAME"-lane1
-git branch -d "feat/$NNN-lane1"
-```
+### Step 11. Check and merge each lane (gate 2)
 
-### B9. Release (gate 3)
+Do this one lane at a time, in that lane's own terminal tab, once its agent
+has pushed. The checks run in the lane's folder, because its branch lives
+there.
+
+1. Type `/clear` in Claude Code to start a fresh session (no lane is reviewed
+   by the agent that wrote it). For Lane 4, **run** `claude` instead.
+2. **Paste** this prompt, with the lane's number and the agent that wrote it:
+
+   ```text
+   You are in the lane's folder, on branch feat/<NNN>-lane<N>. Use the verifier
+   subagent on this branch, written by <Claude Code / Antigravity>. Check: only Lane <N> files changed, every
+   Lane <N> task done with a test, `make test` green on that branch, behaviour
+   matches spec.md. Report each item as met or not met, with evidence. Do not edit.
+   ```
+
+3. **You:** if anything is "not met", send those items to the agent that
+   wrote the lane (for Lane 4, its Antigravity workspace; otherwise type
+   `/clear` and ask Claude), then go back to 11.1.
+4. **Paste** this prompt. It brings the lane up to date with `main` and opens
+   its PR:
+
+   ```text
+   Lane <N> is pushed and verified, and this folder is on its branch
+   feat/<NNN>-lane<N>.
+   1. Merge the latest origin/main into this branch, committing the merge with
+      `git -c user.name=claude-agent -c user.email=you+claude@example.com`,
+      run `make test`, and push.
+   2. If there is a conflict, stop and show it to me. Never resolve it by
+      deleting the other lane's code.
+   3. Open a PR with `GH_TOKEN=$(AGENT_BOT=claude uv run -q scripts/agent_token.py) gh pr create`
+      titled "<feature>: lane <N>", linking specs/<NNN-feature-name>/spec.md.
+   Do not merge.
+   ```
+
+5. Type `/exit`, then **run** these to wait for the checks and read the change:
+
+   ```bash
+   gh pr checks <number> --watch
+   gh pr diff <number> | less
+   ```
+
+6. **You:** if the PR touches UI, look at the screenshots comment, then
+   **run** `gh pr edit <number> --add-label ui-approved`.
+7. **Gate 2:** merge it on GitHub.
+8. In your project folder's terminal, **run** this to remove the lane's
+   folder and branch (set `N` to the lane you just merged):
+
+   ```bash
+   NNN=001; N=1
+   git switch main && git pull
+   git worktree remove ../"$(basename "$PWD")"-lane$N
+   git branch -d "feat/$NNN-lane$N"
+   ```
+
+Merge lanes one at a time, and finish 11.1–11.8 for one lane before the next
+lane's step 11.4, so each lane is brought up to date with the lanes before
+it. Unfinished work can still merge behind a flag in
+`src/<package>/flags.toml` (default `false`), listed in `NEXT.md`.
+
+### Step 12. Finish the feature
+
+1. In your project folder, **run:** `claude`
+2. **Paste** this prompt. It folds every "Lane notes" section into `plan.md`,
+   sets spec.md's Status to Done (from then on every AC-NNN needs its
+   acceptance test) and opens a PR:
+
+   ```text
+   Every lane of specs/<NNN-feature-name>/ is merged. Create the branch
+   docs/<NNN>-finish from an up-to-date main (if it exists, stop and ask me).
+   Fold every "Lane notes" section into the main text of plan.md and set
+   spec.md's "**Status**:" to Done. Run `make test`: it now fails if any AC-NNN
+   in that spec has no acceptance test; if so, stop and list them for me.
+   Commit, push and open a PR with `gh pr create`. Do not merge.
+   ```
+
+3. **You:** merge it, then type `/exit`.
+4. **Run:** `git switch main && git pull`
+
+### Step 13. Release (gate 3)
 
 Releases run only from a tag you push, and are refused after Sunday noon
-(Asia/Manila) so you're around if something breaks.
+(Asia/Manila) so you're around if something breaks. **Run:**
 
 ```bash
 git switch main && git pull && make test
@@ -265,141 +461,22 @@ The release builds the wheel once, smoke-tests it, publishes a GitHub
 release and, when deploys are on ([SETUP.md step 6](SETUP.md#6-deploys-when-you-have-somewhere-to-deploy)), deploys that same file and rolls back
 by itself if the smoke test fails.
 
-### B10. Bugs and the end of a session
+### Any time
 
-- **Bug:** paste [Prompt 10](#10-bug-fix-claude-code). The failing test is
-  committed first and never edited to make it pass.
-- **Sunday evening:** paste [Prompt 13](#13-session-close-claude-code-sunday).
-  Claude writes `NEXT.md` for next weekend and proposes `CLAUDE.md` lines;
-  you paste the ones you agree with.
+- **Bug:** in Claude Code, **paste** the [bug fix prompt](#bug-fix-claude-code).
+  The failing test is committed first and never edited to make it pass.
+- **End of the weekend:** **paste** the [session close prompt](#session-close-claude-code-sunday).
+  Claude writes `NEXT.md` and proposes `CLAUDE.md` lines; you paste the ones
+  you agree with.
 
 ---
 
-## Part C: Prompt templates
+## Part C: Other prompts
 
-Copy each prompt as-is and fill in the `<angle brackets>`. Prompts 1–6 and 14
-go to Antigravity; the rest go to Claude Code (prompts 1–6 work there too).
+Prompts you use outside the steps of Part B. Copy each one as-is and fill in
+the `<angle brackets>`.
 
-### 1. Constitution (Antigravity, once)
-
-```text
-/speckit-constitution Create principles for a solo Python project:
-- Spec first: no code without an approved spec.md and plan.md.
-- Tests first for bug fixes; every new function has a test.
-- Simplicity: standard library first, add a dependency only with a stated reason.
-- Security: follow .claude/claude-security-guidance.md; every spec has at least one [abuse] acceptance criterion.
-- Small changes: one feature per branch, PRs under about 400 lines.
-- Python 3.12, type hints, src/ layout, ruff + mypy + pytest via `make test`.
-```
-
-### 2. Intent (write-intent skill)
-
-```text
-/write-intent <one or two sentences about your idea>
-```
-
-If the command doesn't appear, start with "Use the write-intent skill to".
-
-### 3. Specify (Antigravity)
-
-```text
-/speckit-specify Using intents/<slug>.md as the source, write the spec.
-Use "<slug>" as the feature's short name.
-Include user stories, acceptance criteria in Given/When/Then form, each with
-an ID (AC-001, AC-002, ...), edge cases, and non-functional needs (speed,
-security, errors). Flag anything that conflicts with the constitution instead
-of guessing. Apply the spec-policy skill, including at least one [abuse]
-criterion. Do not choose a tech stack yet.
-```
-
-### 4. Clarify (Antigravity)
-
-```text
-/speckit-clarify Ask me the questions that would most change the spec,
-one at a time, at most 5. Write my answers back into spec.md.
-```
-
-### 5. Plan (Antigravity)
-
-```text
-/speckit-plan Tech: Python 3.12, <framework e.g. FastAPI / Typer / Django>,
-<database e.g. SQLite>, pytest. Deploy target: <e.g. Fly.io / a VPS / none yet>.
-For each design choice, list one alternative you rejected and why.
-List the riskiest parts and how we will test them.
-Standard library first: give a reason for every new dependency.
-Keep the plan buildable in one or two weekends; split the feature if not.
-```
-
-### 6. Tasks, lanes and analyze (Antigravity)
-
-```text
-/speckit-tasks Break the plan into tasks of at most 1–2 hours each.
-Each task names the files it touches and the test that proves it is done.
-Put test tasks before the code they test. Add one acceptance-test task per
-AC-NNN in spec.md (tests/acceptance/test_ac_NNN_*.py, marked
-@pytest.mark.acceptance, driving the app from outside).
-Mark a task [P] only if it touches no file that another [P] task touches
-and does not depend on an unfinished task.
-Then group tasks into lanes and add a "Lanes" table at the top of tasks.md
-(columns: lane, task ids, files, owner, branch):
-- Lane 0: shared setup that must land first (models, interfaces, config).
-  Owner: Claude Code.
-- Lanes 1–3: independent [P] groups, riskiest first. Owner: Claude Code.
-- Lane 4 and up: overflow, low-risk and isolated work (docs, tests for
-  finished code, CLI help text, small UI). Owner: Antigravity.
-Branch names: feat/<NNN>-lane<N>. No two lanes may share a file.
-```
-
-```text
-/speckit-analyze Check spec.md, plan.md and tasks.md against each other
-and the constitution. List gaps and contradictions only; do not fix them yet.
-```
-
-### 7. Trim CLAUDE.md (Claude Code, only if you rewrite it)
-
-```text
-Rewrite CLAUDE.md to under one page with only: build/test/format commands
-(make test, make fmt), the workflow rules (read specs/<feature>/spec.md and
-plan.md first; update plan.md in the same commit if you diverge; failing test
-first for bugs), coding conventions, and a "Known pitfalls" list. Remove
-anything Claude could work out by reading the code.
-```
-
-### 8. Plan and lane review (Claude Code, plan mode)
-
-```text
-Read CLAUDE.md, .specify/memory/constitution.md and everything in
-specs/<NNN-feature-name>/. Another agent wrote plan.md and tasks.md.
-Before any code:
-1. List risks, missing steps and anything that contradicts the spec.
-2. Say which rejected alternatives you'd reconsider and why.
-3. Check the Lanes table in tasks.md: no file appears in two lanes, Lane 0
-   holds every shared model, interface and config, and each [P] task
-   really has no dependency on another lane. Propose fixes.
-4. Recommend how many lanes to run in parallel this session (max 3 for
-   Claude Code, plus overflow for Antigravity).
-Do not edit code yet.
-```
-
-### 9. Build one lane (Claude Code, one session per worktree)
-
-```text
-You own Lane <N> of specs/<NNN-feature-name>/tasks.md, on branch
-feat/<NNN>-lane<N>. Other agents are working on the other lanes at the same time.
-- Only touch the files listed for Lane <N>. If you need another file, stop and ask me.
-- For each task: write or update the test first, then the code.
-- Run `make test` after each task and fix failures before moving on. For UI
-  tasks, open the page with Playwright, screenshot it, compare with
-  specs/<feature>/mock/ and fix differences first.
-- Commit after each task with a message naming the task id, as claude-agent
-  with a trailer naming the model (e.g. "Model: claude-opus-5-5").
-- If you must diverge from plan.md, write the change in a
-  "Lane <N> notes" section of plan.md, not elsewhere in it.
-Done = every Lane <N> task committed, `make test` green, branch pushed.
-Do not merge.
-```
-
-### 10. Bug fix (Claude Code)
+### Bug fix (Claude Code)
 
 ```text
 Bug: <what happens> when <steps>. Expected: <what should happen>.
@@ -409,7 +486,7 @@ Bug: <what happens> when <steps>. Expected: <what should happen>.
 4. Suggest one line for CLAUDE.md "Known pitfalls" if this could recur.
 ```
 
-### 11. Pre-PR check (Claude Code)
+### Pre-PR check (Claude Code)
 
 ```text
 Use the verifier subagent to review this branch against
@@ -419,13 +496,13 @@ Then run /security-review and fix any real findings. Then push the branch
 and open a PR with `gh pr create`, linking the spec.
 ```
 
-### 12. PR fix (comment on GitHub)
+### PR fix (comment on GitHub)
 
 ```text
 @claude please fix this, add a test that covers it, and push to this branch.
 ```
 
-### 13. Session close (Claude Code, Sunday)
+### Session close (Claude Code, Sunday)
 
 ```text
 Write NEXT.md for my next weekend session: what got done, what is in
@@ -435,40 +512,14 @@ than once this session and propose one CLAUDE.md line for each. Do not edit
 CLAUDE.md yourself.
 ```
 
-### 14. Overflow lane (Antigravity)
+### Trim CLAUDE.md (Claude Code, only if you rewrite it)
 
 ```text
-You own Lane <N> of specs/<NNN-feature-name>/tasks.md on branch
-feat/<NNN>-lane<N>. Claude Code agents are building other lanes at the same time.
-Follow .agent/rules and CLAUDE.md. Only touch the files listed for Lane <N>.
-Use Planning mode: show me your plan for this lane before editing anything.
-Then for each task: test first, code, `make test`, commit naming the task id.
-If you need a file outside your lane, stop and ask me.
-Push the branch when done. Do not merge or open a PR.
-```
-
-### 15. Cross-check a lane (Claude Code verifier)
-
-```text
-Use the verifier subagent on branch feat/<NNN>-lane<N>, written by
-<Claude Code / Antigravity>. Check: only Lane <N> files changed, every
-Lane <N> task done with a test, `make test` green on that branch, behaviour
-matches spec.md. Report each item as met or not met, with evidence. Do not edit.
-```
-
-### 16. Integrate the lanes (Claude Code)
-
-```text
-Lanes <1, 2, 3, 4> are pushed and verified. Handle them one at a time, in
-that order:
-1. Merge the latest main into the lane branch and run `make test`.
-2. If there is a conflict, stop and show it to me. Never resolve it by
-   deleting the other lane's code.
-3. Open a PR with `GH_TOKEN=$(AGENT_BOT=claude uv run -q scripts/agent_token.py) gh pr create`
-   titled "<feature>: lane <N>", linking the spec.
-4. Wait for me to merge it before starting the next lane.
-After the last lane, open one PR that folds every "Lane notes" section
-into the main text of plan.md.
+Rewrite CLAUDE.md to under one page with only: build/test/format commands
+(make test, make fmt), the workflow rules (read specs/<feature>/spec.md and
+plan.md first; update plan.md in the same commit if you diverge; failing test
+first for bugs), coding conventions, and a "Known pitfalls" list. Remove
+anything Claude could work out by reading the code.
 ```
 
 ---
@@ -480,7 +531,7 @@ make test          # lint + unit + acceptance: run before every commit
 make fmt           # format and auto-fix
 make lint          # ruff + mypy only
 make unit          # unit tests with the 80% coverage gate
-make acceptance    # every AC-NNN has a test, then the acceptance tests
+make acceptance    # AC-NNN tests (required once a spec is Done), then the tests
 make security      # pip-audit, bandit, Semgrep
 uv run python scripts/run_evals.py            # task and security evals (runs Claude Code)
 uv build && uv run python scripts/smoke.py --wheel dist/*.whl
