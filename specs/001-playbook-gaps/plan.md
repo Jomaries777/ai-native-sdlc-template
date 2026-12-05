@@ -153,9 +153,18 @@ the code that drifts from this plan.
 
 ### Lane 0
 - `scripts/gh_cli.py` API for later lanes: `run(cmd)`, `run_json(cmd, runner)`,
-  `find_or_open_issue(title, body, runner, labels=()) -> ("found"|"opened", url)`,
+  `find_or_open_issue(title, body, runner, *, label) -> ("found"|"opened", url)`,
   `close_issues_with_label(label, keep, runner) -> [closed numbers]`.
 - The fake `gh` accepts a non-string `stdout` in a rule and prints it as JSON.
+- After the lane 4 security review: `find_or_open_issue` matched on title alone, so
+  anyone could open an issue with the alert's title and have it reused. It now takes
+  a required `label`, lists with `--label` (not `--search in:title`), reuses an issue
+  only when it carries that label and the exact title, and opens new issues with the
+  label. Only people with triage access can add a label. Callers in later lanes
+  (`detect.py` in lane 2) must pass `label=` when they rebase; mypy flags the gap.
+- `bootstrap.py` also creates the `drill` label. Repos bootstrapped earlier need
+  `scripts/bootstrap.sh` re-run (or the label made by hand), or the alert's
+  `gh issue create --label drill` fails and the red run is the only signal.
 ### Lane 1
 - Added `tests/acceptance/drill_helpers.py` (shared fake-gh scenarios for AC-001…004);
   imported as `drill_helpers` because `tests/acceptance/` is not a package.
@@ -173,6 +182,8 @@ the code that drifts from this plan.
 - Known limit (not fixed): a human staging deploy started *during* a drill can be
   cancelled or overwritten (one pending run per concurrency group, R4); a job
   timeout raises no alert issue (the red run is the signal).
+- The alert issue carries the `drill` label (`ALERT_LABEL`); a stranger's open issue
+  with the same title but no label is ignored and a labelled alert is opened instead.
 ### Lane 2
 ### Lane 3
 ### Lane 4

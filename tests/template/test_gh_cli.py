@@ -42,35 +42,70 @@ def test_run_json_empty_output_is_none() -> None:
     assert gh_cli.run_json(["gh", "api", "x"], Recorder()) is None
 
 
+DRILL = [{"name": "drill"}]
+
+
 def test_find_or_open_issue_opens_when_none_match() -> None:
     gh = Recorder(
         {
-            ("gh", "issue", "list"): json.dumps([{"number": 4, "title": "Other", "url": "u4"}]),
+            ("gh", "issue", "list"): json.dumps(
+                [{"number": 4, "title": "Other", "url": "u4", "labels": DRILL}]
+            ),
             ("gh", "issue", "create"): "https://github.com/me/demo/issues/9\n",
         }
     )
-    outcome, url = gh_cli.find_or_open_issue("Drill: staging rollback failed", "body", gh)
+    outcome, url = gh_cli.find_or_open_issue(
+        "Drill: staging rollback failed", "body", gh, label="drill"
+    )
     assert (outcome, url) == ("opened", "https://github.com/me/demo/issues/9")
     (create,) = gh.made("gh", "issue", "create")
     assert create[create.index("--title") + 1] == "Drill: staging rollback failed"
     assert create[create.index("--body") + 1] == "body"
+    assert create[create.index("--label") + 1] == "drill"
 
 
 def test_find_or_open_issue_finds_exact_title_only() -> None:
     open_issues = [
-        {"number": 5, "title": "Drill: staging rollback failed (old)", "url": "u5"},
-        {"number": 6, "title": "Drill: staging rollback failed", "url": "u6"},
+        {
+            "number": 5,
+            "title": "Drill: staging rollback failed (old)",
+            "url": "u5",
+            "labels": DRILL,
+        },
+        {"number": 6, "title": "Drill: staging rollback failed", "url": "u6", "labels": DRILL},
     ]
     gh = Recorder({("gh", "issue", "list"): json.dumps(open_issues)})
-    assert gh_cli.find_or_open_issue("Drill: staging rollback failed", "b", gh) == ("found", "u6")
+    found = gh_cli.find_or_open_issue("Drill: staging rollback failed", "b", gh, label="drill")
+    assert found == ("found", "u6")
     assert not gh.made("gh", "issue", "create")
 
 
-def test_find_or_open_issue_passes_labels() -> None:
+def test_find_or_open_issue_lists_by_label() -> None:
     gh = Recorder({("gh", "issue", "list"): "[]", ("gh", "issue", "create"): "u1"})
-    gh_cli.find_or_open_issue("T", "b", gh, labels=("indicators",))
-    (create,) = gh.made("gh", "issue", "create")
-    assert create[create.index("--label") + 1] == "indicators"
+    gh_cli.find_or_open_issue("T", "b", gh, label="drill")
+    (listing,) = gh.made("gh", "issue", "list")
+    assert listing[listing.index("--label") + 1] == "drill"
+    assert listing[listing.index("--state") + 1] == "open"
+    assert "--search" not in listing
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [[], [{"name": "bug"}], None, "drill", [{"nom": "drill"}]],
+)
+def test_find_or_open_issue_needs_the_label_on_the_issue(labels: object) -> None:
+    """Belt and braces: even if gh ignored --label, an issue without the label is not ours."""
+    stranger = {"number": 6, "title": "T", "url": "u6", "labels": labels}
+    gh = Recorder(
+        {("gh", "issue", "list"): json.dumps([stranger]), ("gh", "issue", "create"): "u7"}
+    )
+    assert gh_cli.find_or_open_issue("T", "b", gh, label="drill") == ("opened", "u7")
+
+
+@pytest.mark.parametrize("listing", ['{"not": "a list"}', '["str"]', '[{"title": "T"}]'])
+def test_find_or_open_issue_opens_on_odd_listing(listing: str) -> None:
+    gh = Recorder({("gh", "issue", "list"): listing, ("gh", "issue", "create"): "u8"})
+    assert gh_cli.find_or_open_issue("T", "b", gh, label="drill") == ("opened", "u8")
 
 
 def test_close_issues_with_label_keeps_one() -> None:

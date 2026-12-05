@@ -285,8 +285,13 @@ def test_repeat_failure_comments_on_the_open_alert(monkeypatch: pytest.MonkeyPat
     """Verifier finding 5: a still-open alert gets this week's links as a comment."""
     monkeypatch.setenv("DEPLOY_ENABLED", "true")
     monkeypatch.setenv("GITHUB_REPOSITORY", "me/demo")
-    open_issues = json.dumps([{"number": 3, "title": drill.ALERT_TITLE, "url": "u3"}])
-    gh = ready_gh(found=found_for(), failing=[("gh", "run", "watch", "1")], open_issues=open_issues)
+    ours = {"number": 3, "title": drill.ALERT_TITLE, "url": "u3", "labels": [{"name": "drill"}]}
+    gh = LabelledGh(
+        [ours],
+        deploys=runs("deploy-staging v1.1.0", "deploy-staging v1.0.0"),
+        found=found_for(),
+        failing=[("gh", "run", "watch", "1")],
+    )
     assert drill.main(["run", "--run-id", "5"], runner=gh, sleep=no_sleep) == 1
     assert not gh.made("gh", "issue", "create")
     (comment,) = gh.made("gh", "issue", "comment")

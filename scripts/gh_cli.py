@@ -5,7 +5,7 @@ pass a fake that takes an argv list and returns stdout.
 
     run(cmd)                                  -> stdout; raises on a non-zero exit
     run_json(cmd)                             -> parsed JSON, or None for empty output
-    find_or_open_issue(title, body)           -> ("found" | "opened", url)
+    find_or_open_issue(title, body, label=)   -> ("found" | "opened", url)
     close_issues_with_label(label, keep)      -> numbers of the issues closed
 """
 
@@ -37,9 +37,13 @@ def run_json(cmd: Sequence[str], runner: Runner = run) -> Any:
 
 
 def find_or_open_issue(
-    title: str, body: str, runner: Runner = run, labels: Sequence[str] = ()
+    title: str, body: str, runner: Runner = run, *, label: str
 ) -> tuple[str, str]:
-    """Return the open issue with exactly this title, or open one. Never duplicates."""
+    """Return the open issue with this label and exactly this title, or open one labelled so.
+
+    Never duplicates. The label matters: anyone can open an issue with a given title,
+    but only people with triage access can label it, so a stranger's copy is ignored.
+    """
     existing = run_json(
         [
             "gh",
@@ -47,20 +51,30 @@ def find_or_open_issue(
             "list",
             "--state",
             "open",
-            "--search",
-            f"in:title {title}",
+            "--label",
+            label,
             "--json",
-            "number,title,url",
+            "number,title,url,labels",
         ],
         runner,
     )
-    for issue in existing or []:
-        if issue["title"] == title:
+    for issue in existing if isinstance(existing, list) else []:
+        if (
+            isinstance(issue, dict)
+            and issue.get("title") == title
+            and label in _label_names(issue)
+            and isinstance(issue.get("url"), str)
+        ):
             return "found", str(issue["url"])
-    cmd = ["gh", "issue", "create", "--title", title, "--body", body]
-    for label in labels:
-        cmd += ["--label", label]
+    cmd = ["gh", "issue", "create", "--title", title, "--body", body, "--label", label]
     return "opened", runner(cmd).strip()
+
+
+def _label_names(issue: dict[str, Any]) -> list[str]:
+    labels = issue.get("labels")
+    if not isinstance(labels, list):
+        return []
+    return [str(lab["name"]) for lab in labels if isinstance(lab, dict) and "name" in lab]
 
 
 def close_issues_with_label(label: str, keep: int | None, runner: Runner = run) -> list[int]:

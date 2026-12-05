@@ -5,8 +5,8 @@ Run it through `scripts/bootstrap.sh <new-name> [--skip-github] [--dry-run] [--f
 1. Renames the placeholder package `app` to <new-name> (idempotent).
 2. Locks and installs dependencies, installs pre-commit hooks, runs `make test`.
 3. Applies GitHub settings that templates don't copy (idempotent): the
-   `ui-approved`, `intent` and `indicators` labels, the `main` ruleset with
-   required checks, Dependabot alerts, and CodeQL default setup when the
+   `ui-approved`, `intent`, `indicators` and `drill` labels, the `main` ruleset
+   with required checks, Dependabot alerts, and CodeQL default setup when the
    repository is public.
 """
 
@@ -29,6 +29,7 @@ LABELS = (
     ("ui-approved", "0E8A16", "UI screenshots reviewed against their mocks"),
     ("intent", "5319E7", "Turn this issue into an intent PR"),  # spec 001: issue-to-intent.yml
     ("indicators", "1D76DB", "Weekly SDLC indicators report"),  # spec 001: indicators.yml
+    ("drill", "B60205", "Weekly staging rollback drill failed"),  # spec 001: rollback-drill.yml
 )
 # GitHub's answer when rulesets aren't available (a private repo on GitHub Free).
 # Users see "GitHub Pro", organizations "GitHub Team".
