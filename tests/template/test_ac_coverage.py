@@ -24,16 +24,17 @@ def test_tpl_014_missing_test_fails(tmp_path: Path) -> None:
     """TPL-014: an AC-NNN without a tests/acceptance test fails the gate."""
     write(tmp_path / "specs/001-x/spec.md", "AC-001 works\nAC-002 [abuse]: rejects ../")
     write(tmp_path / "tests/acceptance/test_ac_001_works.py", "def test_ac_001(): ...")
-    errors, count = gate.check(tmp_path)
+    errors, pending, count = gate.check(tmp_path)
     assert count == 2
     assert errors == ["No acceptance test for: AC-002"]
+    assert pending == []
 
 
 def test_tpl_014_spec_without_abuse_case_fails(tmp_path: Path) -> None:
     """TPL-014: every spec needs at least one [abuse] criterion."""
     write(tmp_path / "specs/001-x/spec.md", "AC-001 works")
     write(tmp_path / "tests/acceptance/test_ac_001_works.py", "def test_ac_001(): ...")
-    errors, _ = gate.check(tmp_path)
+    errors, _, _ = gate.check(tmp_path)
     assert len(errors) == 1
     assert "no [abuse] acceptance criterion" in errors[0]
 
@@ -78,3 +79,66 @@ def test_tpl_014_spec_pr_without_acceptance_tests_passes(
     write(folder / "plan.md", "# Plan: CSV export\n")
     write(folder / "tasks.md", "# Tasks: CSV export\n")
     assert gate.main(tmp_path) == 0
+
+
+@pytest.mark.parametrize(
+    ("status_line", "label"),
+    [
+        ("**Status**: Draft", "Draft"),
+        ("Status: **APPROVED — gate 1, 2026-12-05**", "Approved"),
+        ("Status: building", "Building"),
+    ],
+)
+def test_tpl_014_unfinished_spec_lists_missing_tests(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], status_line: str, label: str
+) -> None:
+    """TPL-014: before Status is Done, a missing AC test is listed, not an error."""
+    write(tmp_path / "specs/001-x/spec.md", f"{status_line}\nAC-001 works\nAC-002 [abuse]")
+    write(tmp_path / "tests/acceptance/test_ac_001.py", "def test_ac_001(): ...")
+    errors, pending, count = gate.check(tmp_path)
+    assert (errors, count) == ([], 2)
+    assert pending == [
+        f"specs/001-x/spec.md (Status: {label}): no acceptance test yet for AC-002"
+        " (required once its Status is Done)"
+    ]
+    assert gate.main(tmp_path) == 0
+    assert "specs not yet Done may still miss tests" in capsys.readouterr().out
+
+
+def test_tpl_014_done_spec_missing_test_fails(tmp_path: Path) -> None:
+    """TPL-014: at Status Done every AC-NNN needs its test."""
+    write(tmp_path / "specs/001-x/spec.md", "**Status**: Done\nAC-001 works\nAC-002 [abuse]")
+    write(tmp_path / "tests/acceptance/test_ac_001.py", "def test_ac_001(): ...")
+    errors, _, _ = gate.check(tmp_path)
+    assert errors == ["No acceptance test for: AC-002"]
+
+
+def test_tpl_014_draft_spec_still_needs_abuse_case(tmp_path: Path) -> None:
+    """TPL-014: the [abuse] criterion is required at every status."""
+    write(tmp_path / "specs/001-x/spec.md", "**Status**: Draft\nAC-001 works")
+    errors, _, _ = gate.check(tmp_path)
+    assert len(errors) == 1
+    assert "no [abuse] acceptance criterion" in errors[0]
+
+
+def test_tpl_014_unknown_status_fails_and_stays_strict(tmp_path: Path) -> None:
+    """TPL-014: a typo in Status can't switch the gate off."""
+    write(tmp_path / "specs/001-x/spec.md", "Status: Finished\nAC-001 [abuse]")
+    errors, pending, _ = gate.check(tmp_path)
+    assert errors == [
+        "specs/001-x/spec.md: unknown Status 'Finished'; use Draft, Approved, Building or Done",
+        "No acceptance test for: AC-001",
+    ]
+    assert pending == []
+
+
+def test_tpl_014_done_and_unfinished_specs_together(tmp_path: Path) -> None:
+    """TPL-014: each spec's status applies to its own criteria only."""
+    write(tmp_path / "specs/001-a/spec.md", "**Status**: Done\nAC-001 [abuse]")
+    write(tmp_path / "specs/002-b/spec.md", "**Status**: Building\nAC-002 [abuse]")
+    write(tmp_path / "tests/acceptance/test_ac_001.py", "def test_ac_001(): ...")
+    errors, pending, count = gate.check(tmp_path)
+    assert (errors, count) == ([], 2)
+    assert len(pending) == 1
+    assert "002-b" in pending[0]
+    assert "AC-002" in pending[0]

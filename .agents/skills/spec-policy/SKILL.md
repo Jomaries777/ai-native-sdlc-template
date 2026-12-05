@@ -10,5 +10,9 @@ Apply `.claude/claude-security-guidance.md` to the spec:
 - Name any personal data stored, why, and how long it's kept.
 - Put auth, payments or personal data under Open questions; don't decide them alone.
 
-`make acceptance` fails if a spec has no `[abuse]` criterion or an `AC-NNN`
-has no test in `tests/acceptance/`.
+Keep Spec Kit's `**Status**: Draft` line at the top of spec.md. The status goes
+Draft → (Approved, Building, optional) → Done; the PR after the last lane sets Done.
+
+`make acceptance` fails if a spec has no `[abuse]` criterion, has a Status other
+than those four, or is Done (or has no Status line) with an `AC-NNN` that has
+no test in `tests/acceptance/`. Before Done it only lists the missing tests.

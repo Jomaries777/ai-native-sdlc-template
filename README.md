@@ -84,7 +84,9 @@ else git push -u origin "$BRANCH" && gh pr create --fill; fi
 ```
 
 In the spec PR, check that every acceptance criterion has an ID (`AC-001`,
-...) in Given/When/Then form and at least one is tagged `[abuse]`.
+...) in Given/When/Then form and at least one is tagged `[abuse]`. Until
+spec.md's Status is Done, `make acceptance` only lists the AC-NNN that have
+no test yet, so the spec and lane PRs pass; Prompt 16 sets Done at the end.
 
 ### Lane worktrees
 
@@ -221,9 +223,9 @@ folder you just created, as intent.md. Do not commit yet.
 ```text
 /speckit-clarify Ask me the questions that would most change the spec,
 one at a time, at most 5. Write my answers back into spec.md.
+Keep the "**Status**: Draft" line near the top of spec.md. Run `make test`:
+it lists the AC-NNN without tests and still passes; the lanes add those tests.
 Then commit the spec folder and the moved intent as "spec: <slug>".
-On this branch `make test` fails only with "No acceptance test for: AC-..."
-until the lanes add those tests; commit anyway, and don't add the tests here.
 ```
 
 ### 5. Plan (Antigravity)
@@ -235,8 +237,8 @@ For each design choice, list one alternative you rejected and why.
 List the riskiest parts and how we will test them.
 Standard library first: give a reason for every new dependency.
 Keep the plan buildable in one or two weekends; split the feature if not.
-When I've read it, commit the spec folder as "plan: <slug>" (missing
-acceptance tests are expected here, as before).
+When I've read it, run `make test`, then commit the spec folder as
+"plan: <slug>".
 ```
 
 ### 6. Tasks, lanes and analyze (Antigravity)
@@ -262,8 +264,8 @@ Branch names: feat/<NNN>-lane<N>. No two lanes may share a file.
 ```text
 /speckit-analyze Check spec.md, plan.md and tasks.md against each other
 and the constitution. List gaps and contradictions only; do not fix them yet.
-Then ask me which to fix, fix those, and commit the spec folder as
-"tasks: <slug>" (missing acceptance tests are expected here). Do not push.
+Then ask me which to fix, fix those, run `make test`, and commit the spec
+folder as "tasks: <slug>". Leave spec.md's Status at Draft. Do not push.
 ```
 
 ### 7. Trim CLAUDE.md (Claude Code, only if you rewrite it)
@@ -384,7 +386,8 @@ that order:
    titled "<feature>: lane <N>", linking the spec.
 4. Wait for me to merge it before starting the next lane.
 After the last lane, open one PR that folds every "Lane notes" section
-into the main text of plan.md.
+into the main text of plan.md and sets spec.md's "**Status**:" to Done.
+From then on `make test` fails if any AC-NNN in that spec has no test.
 ```
 
 ---
@@ -396,7 +399,7 @@ make test          # lint + unit + acceptance: run before every commit
 make fmt           # format and auto-fix
 make lint          # ruff + mypy only
 make unit          # unit tests with the 80% coverage gate
-make acceptance    # every AC-NNN has a test, then the acceptance tests
+make acceptance    # AC-NNN tests (required once a spec is Done), then the tests
 make security      # pip-audit, bandit, Semgrep
 uv run python scripts/run_evals.py            # task and security evals (runs Claude Code)
 uv build && uv run python scripts/smoke.py --wheel dist/*.whl

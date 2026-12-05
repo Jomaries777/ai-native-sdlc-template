@@ -263,3 +263,20 @@ three problems, each fixed with a failing test first, plus a new guard:
   project-folder commits use `git -c user.name=antigravity-agent`, never
   `git config`, so your own commits keep your name. Spec branches commit even
   though `make test` reports the not-yet-written acceptance tests.
+
+## AC gate and the spec PR (2026-12-05)
+- **Bug:** `check_ac_coverage.py` failed as soon as a spec had an `AC-NNN`
+  without an acceptance test. `acceptance` is a required check in CI and in
+  the bootstrap's `main` ruleset, so the spec PR (gate 1), the plan-review PR
+  and every lane PR before the last could not merge. Reproduced first by
+  `test_tpl_014_spec_pr_without_acceptance_tests_passes`.
+- **Fix:** the gate reads the `**Status**:` line Spec Kit already writes in
+  spec.md. Draft, Approved and Building only list the untested `AC-NNN`;
+  Done, or no Status line, requires every test; any other value fails, so a
+  typo can't switch the gate off. The `[abuse]` check applies at every status.
+  Prompt 16's closing PR (fold the lane notes into plan.md) sets Done.
+- **Rejected:** strict only on a release tag (a forgotten test would surface
+  only at gate 3, and it would block releasing a half-built feature behind a
+  flag); strict once the Lanes table's files exist (parses free-form
+  tasks.md, and still fails lane PRs before the last one). No workflow or
+  ruleset change was needed.

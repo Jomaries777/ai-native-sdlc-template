@@ -5,7 +5,8 @@
 - One check: `make lint`, `make unit`, `make acceptance`, `make security`
 - Format: `make fmt`
 - Healthy output: ruff "All checks passed!", mypy "Success", pytest all passed with
-  coverage >= 80%, and "All N acceptance criteria have tests."
+  coverage >= 80%, and "All N acceptance criteria have tests." (while a spec's
+  Status is not Done, its untested AC-NNN are listed instead).
 
 ## Workflow
 - Specs live in `specs/<NNN-feature>/`. Read intent.md, spec.md and plan.md before coding.
@@ -13,7 +14,8 @@
 - Spec Kit skills: `/speckit-specify`, `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`,
   `/speckit-analyze`.
 - Every `AC-NNN` in a spec gets exactly one test in `tests/acceptance/test_ac_NNN_*.py`,
-  marked `@pytest.mark.acceptance`, driving the app from outside.
+  marked `@pytest.mark.acceptance`, driving the app from outside. `make acceptance`
+  requires them once spec.md says `**Status**: Done` (set by the last integration PR).
 - If the code diverges from plan.md, update plan.md in the same commit.
 - Bug fixes: write a failing test first; never edit that test to make it pass.
 - Never push to main, force-push, push tags or deploy. Push a feature branch and open a PR;

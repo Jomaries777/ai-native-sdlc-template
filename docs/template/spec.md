@@ -58,8 +58,12 @@ Intent: [intent.md](intent.md)
   registers `guard.py` as PreToolUse and the formatter as PostToolUse, and
   enables `security-guidance@claude-plugins-official`.
 - **TPL-014** `scripts/check_ac_coverage.py` fails when a `specs/*/spec.md`
-  has an `AC-NNN` with no `tests/acceptance` test, or has no `[abuse]`
-  criterion; passes when there are no specs.
+  has no `[abuse]` criterion, at any status. It fails when an `AC-NNN` has no
+  `tests/acceptance` test and its spec's `Status:` line says Done, or the spec
+  has no Status line. While the status is Draft, Approved or Building, it lists
+  the untested `AC-NNN` and passes, so the spec PR (gate 1), the plan-review
+  PR and each lane PR can merge before the last lane adds its tests. An
+  unknown status fails. It passes when there are no specs.
 - **TPL-015** `write-intent` and `spec-policy` skills exist in
   `.agents/skills/` and are reachable from `.claude/skills/` (symlinks).
 
