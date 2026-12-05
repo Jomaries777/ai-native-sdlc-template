@@ -56,7 +56,8 @@ SAFE_AT = "\uff20"  # full-width at sign: reads the same, never a mention, same 
 REDACTED = "[…]"
 SECRET_RE = re.compile(  # tokens a hijacked drafter could have read (lane 3 review H1)
     r"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,})"
-    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    # a private key: the whole block, or everything after BEGIN if it is cut off
+    r"|(?s:-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z))"
 )
 API = "repos/{owner}/{repo}"  # gh fills these from GH_REPO or the checkout
 
@@ -124,7 +125,7 @@ def slug_has_author(slug: str, author: str | None) -> bool:
 
 def slug_for(source: IntentSource) -> str:
     fallback = slugify(f"{source.kind}-{source.ref}", "intent")
-    slug = slugify(strip_author(source.title, source.author), fallback)
+    slug = slugify(redact_secrets(strip_author(source.title, source.author)), fallback)
     words = author_words(source.author)
     while slug_has_author(slug, source.author):
         slug = re.sub(rf"(?:^|-){re.escape(words)}(?=-|$)", "", slug).strip("-")
@@ -279,7 +280,7 @@ def open_or_update_intent_pr(
     branch, path = branch_for(source), f"intents/{slug}.md"
     text = finalize(content, source)
     validate([path], slug, text, source)
-    title = defuse_mentions(strip_author(source.title, source.author)) or slug
+    title = redact_secrets(defuse_mentions(strip_author(source.title, source.author))) or slug
 
     existing = open_pr_url(branch, runner)
     if existing:

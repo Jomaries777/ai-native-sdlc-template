@@ -560,3 +560,38 @@ def test_redact_secrets() -> None:
     redacted = intent_pr.redact_secrets(text)
     assert redacted == "log: [redacted secret] and [redacted secret] end"
     assert intent_pr.SECRET_RE.search(redacted) is None
+
+
+PEM_BODY = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7" * 3
+KEY = "PRIVATE " + "KEY-----"  # split so secret scanners skip this fake key
+
+
+def test_redact_secrets_removes_the_whole_private_key_block() -> None:
+    """Security review: redacting only the BEGIN line left the key itself in the intent."""
+    text = f"before\n-----BEGIN RSA {KEY}\n{PEM_BODY}\n{PEM_BODY}\n-----END RSA {KEY}\nafter"
+    redacted = intent_pr.redact_secrets(text)
+    assert redacted == "before\n[redacted secret]\nafter"
+
+
+def test_redact_secrets_removes_a_truncated_private_key_to_the_end() -> None:
+    text = f"see -----BEGIN OPENSSH {KEY}\n{PEM_BODY}\n{PEM_BODY}"
+    assert intent_pr.redact_secrets(text) == "see [redacted secret]"
+
+
+def test_secret_in_the_title_never_reaches_gh() -> None:
+    """Security review: the PR title and commit message took the raw title."""
+    token = "ghp_" + "A" * 36
+    gh = Gh()
+    intent_pr.open_or_update_intent_pr(
+        issue_source(title=f"Leaked {token} in logs"), content(), gh, slug="leaked-token"
+    )
+    sent = json.dumps(gh.calls)
+    assert token not in sent and token.lower() not in sent
+    assert "[redacted secret]" in sent
+
+
+def test_secret_in_the_title_stays_out_of_the_slug() -> None:
+    token = "ghp_" + "A" * 36
+    slug = intent_pr.slug_for(issue_source(title=f"Leaked {token} in logs"))
+    assert "aaaaaaaaaa" not in slug
+    assert slug == "leaked-redacted-secret-in-logs"

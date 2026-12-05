@@ -253,6 +253,10 @@ the code that drifts from this plan.
     the fill; `continue-on-error` does not cover a job timeout.
   - `collect` refuses links (upload-artifact follows them) and lists both paths of a
     rename; outputs refuse line breaks; an odd actor name is never echoed.
+  - After the security review: a private key is redacted as a whole block (to its
+    `-----END` line, or to the end if cut off), not just its BEGIN line; the PR title,
+    commit message and slug are redacted too, so a token in an issue title never
+    reaches `gh` or the `intents/` path.
 - Known, by design: the issue text is read when the job runs, not when the label was
   added, so the author can edit it in between. The draft PR review is the real gate.
 - Open for the maintainer (spec-policy Escalate): `fill` quotes the whole issue body,
