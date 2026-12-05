@@ -1,6 +1,7 @@
 name: ci
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]  # ready: bot-opened draft PRs
   push:
     branches: [main]
   schedule:

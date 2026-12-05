@@ -37,17 +37,17 @@ writing it.
 
 ## Phase 2: Foundational (lane 0, blocks every story)
 
-- [ ] T002 [P] Write the fake gh CLI at `tests/acceptance/fakes/gh` (an executable Python script) per [contracts/fake-gh.md](contracts/fake-gh.md)
-- [ ] T003 [P] Add the `fake_gh`, `gh_calls` and `git_repo` fixtures in `tests/acceptance/conftest.py` per [contracts/fake-gh.md](contracts/fake-gh.md)
-- [ ] T004 [P] Write failing tests for the shared gh helpers in `tests/template/test_gh_cli.py`: `run`, `run_json`, `find_or_open_issue(title, body)` (opens only when no open issue has that exact title), `close_issues_with_label(label, keep)`
-- [ ] T005 Implement `scripts/gh_cli.py` to pass T004, with an injectable `Runner` like `scripts/detect.py`. Do not change `detect.py` here; lane 2 does that.
-- [ ] T006 [P] Extend the guards in `tests/template/test_workflows.py`, failing first:
+- [x] T002 [P] Write the fake gh CLI at `tests/acceptance/fakes/gh` (an executable Python script) per [contracts/fake-gh.md](contracts/fake-gh.md)
+- [x] T003 [P] Add the `fake_gh`, `gh_calls` and `git_repo` fixtures in `tests/acceptance/conftest.py` per [contracts/fake-gh.md](contracts/fake-gh.md)
+- [x] T004 [P] Write failing tests for the shared gh helpers in `tests/template/test_gh_cli.py`: `run`, `run_json`, `find_or_open_issue(title, body)` (opens only when no open issue has that exact title), `close_issues_with_label(label, keep)`
+- [x] T005 Implement `scripts/gh_cli.py` to pass T004, with an injectable `Runner` like `scripts/detect.py`. Do not change `detect.py` here; lane 2 does that.
+- [x] T006 [P] Extend the guards in `tests/template/test_workflows.py`, failing first:
   - widen TPL-045's pattern to `github.event.(issue.(title|body)|label.name|comment)` (research R12);
   - assert that the `pull_request` types in `ci.yml` and `ui-review.yml` include `ready_for_review`.
-- [ ] T007 Add `ready_for_review` to the `pull_request` types in `.github/workflows/ci.yml` (`[opened, synchronize, reopened, ready_for_review]`) and `.github/workflows/ui-review.yml` (research R1)
-- [ ] T008 [P] Add failing tests in `tests/template/test_bootstrap.py` that bootstrap creates the `intent` and `indicators` labels, as well as `ui-approved`
-- [ ] T009 Turn `LABEL` in `scripts/bootstrap.py` into a `LABELS` tuple that adds `intent` ("Turn this issue into an intent PR") and `indicators` ("Weekly SDLC indicators report"), to pass T008
-- [ ] T010 [P] Add the guard `test_no_opensdlc_dependency` in `tests/template/test_repo_files.py` (FR-014): no `opensdlc` in `pyproject.toml`, `uv.lock`, `.mcp.json`, `.claude/settings.json` or `.github/workflows/`, and no `changes/` folder at the root
+- [x] T007 Add `ready_for_review` to the `pull_request` types in `.github/workflows/ci.yml` (`[opened, synchronize, reopened, ready_for_review]`) and `.github/workflows/ui-review.yml` (research R1)
+- [x] T008 [P] Add failing tests in `tests/template/test_bootstrap.py` that bootstrap creates the `intent` and `indicators` labels, as well as `ui-approved`
+- [x] T009 Turn `LABEL` in `scripts/bootstrap.py` into a `LABELS` tuple that adds `intent` ("Turn this issue into an intent PR") and `indicators` ("Weekly SDLC indicators report"), to pass T008
+- [x] T010 [P] Add the guard `test_no_opensdlc_dependency` in `tests/template/test_repo_files.py` (FR-014): no `opensdlc` in `pyproject.toml`, `uv.lock`, `.mcp.json`, `.claude/settings.json` or `.github/workflows/`, and no `changes/` folder at the root
 
 **Checkpoint**: `make test` is green. Lanes 1, 2 and 4 can start.
 

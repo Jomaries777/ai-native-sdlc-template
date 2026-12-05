@@ -79,3 +79,18 @@ def test_tpl_051_playwright_mcp_pinned(root: Path) -> None:
 
 def test_screenshots_are_not_committed(root: Path) -> None:
     assert "screenshots/" in (root / ".gitignore").read_text().splitlines()
+
+
+def test_no_opensdlc_dependency(root: Path) -> None:
+    """Spec 001 FR-014: the playbook gaps are closed with our own code, not OpenSDLC."""
+    config = [
+        root / "pyproject.toml",
+        root / "uv.lock",
+        root / ".mcp.json",
+        root / ".claude/settings.json",
+        *sorted((root / ".github/workflows").glob("*.yml")),
+    ]
+    for path in config:
+        if path.exists():
+            assert "opensdlc" not in path.read_text().lower(), path.name
+    assert not (root / "changes").exists(), "OpenSDLC's changes/ layout is out of scope"

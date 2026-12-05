@@ -9,6 +9,11 @@ import yaml
 
 WORKFLOWS = sorted((Path(__file__).resolve().parents[2] / ".github/workflows").glob("*.yml"))
 SHA_PIN = re.compile(r"^[\w.-]+/[\w.-]+(/[\w./-]+)?@[0-9a-f]{40} # v\d")
+# Text any account can write: never expand it inside run: (TPL-045, spec 001 R12).
+RISKY = re.compile(
+    r"\$\{\{\s*github\.event\."
+    r"(pull_request\.(title|body|head\.ref)|issue\.(title|body)|label\.name|comment)"
+)
 
 
 def load(path: Path) -> dict[Any, Any]:
@@ -44,13 +49,42 @@ def test_tpl_023_actions_pinned_to_sha(workflow: Path) -> None:
 
 @pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda p: p.name)
 def test_tpl_045_no_fork_code_with_secrets(workflow: Path) -> None:
-    """TPL-045 [abuse]: no pull_request_target, no ${{ }} of PR text inside run:."""
+    """TPL-045 [abuse]: no pull_request_target, no ${{ }} of PR or issue text inside run:.
+
+    Issue title/body and label names come from any account on a public repo
+    (spec 001, research R12); they reach scripts through env or the API only.
+    """
     data = load(workflow)
     assert "pull_request_target" not in (data["on"] or {})
-    risky = re.compile(r"\$\{\{\s*github\.event\.(pull_request\.(title|body|head\.ref)|comment)")
     for job in data["jobs"].values():
         for step in job.get("steps", []):
-            assert not risky.search(step.get("run", "")), f"{workflow.name}: {step}"
+            assert not RISKY.search(step.get("run", "")), f"{workflow.name}: {step}"
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        'echo "${{ github.event.issue.title }}"',
+        "echo ${{github.event.issue.body}}",
+        "gh label list | grep ${{ github.event.label.name }}",
+        'echo "${{ github.event.pull_request.title }}"',
+    ],
+)
+def test_tpl_045_pattern_catches_issue_and_label_text(run: str) -> None:
+    """The widened TPL-045 pattern really matches issue and label text (spec 001, R12)."""
+    assert RISKY.search(run)
+
+
+def test_tpl_045_pattern_allows_safe_fields() -> None:
+    for run in ("echo ${{ github.event.issue.number }}", "echo ${{ github.event.action }}"):
+        assert not RISKY.search(run), run
+
+
+@pytest.mark.parametrize("name", ["ci.yml", "ui-review.yml"])
+def test_ready_for_review_runs_required_checks(root: Path, name: str) -> None:
+    """Draft intent PRs opened by GITHUB_TOKEN get CI once a human marks them ready (R1)."""
+    types = load(root / ".github/workflows" / name)["on"]["pull_request"]["types"]
+    assert {"opened", "synchronize", "reopened", "ready_for_review"} <= set(types)
 
 
 def test_tpl_045_screenshot_push_is_same_repo_only(root: Path) -> None:

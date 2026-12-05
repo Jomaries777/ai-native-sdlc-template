@@ -152,6 +152,10 @@ Each lane appends here, under its own heading only, in the same commit as
 the code that drifts from this plan.
 
 ### Lane 0
+- `scripts/gh_cli.py` API for later lanes: `run(cmd)`, `run_json(cmd, runner)`,
+  `find_or_open_issue(title, body, runner, labels=()) -> ("found"|"opened", url)`,
+  `close_issues_with_label(label, keep, runner) -> [closed numbers]`.
+- The fake `gh` accepts a non-string `stdout` in a rule and prints it as JSON.
 ### Lane 1
 ### Lane 2
 ### Lane 3
