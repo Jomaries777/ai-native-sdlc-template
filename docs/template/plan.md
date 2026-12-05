@@ -251,3 +251,15 @@ three problems, each fixed with a failing test first, plus a new guard:
   clears that bot's cache first. Choosing only some agents warns which ones
   have no bot, and a missing config names both files it tried. The spec now
   covers this in TPL-032 and the new abuse case TPL-046.
+- **Part B as a map:** the prompts now do their own branches and commits.
+  Prompts 1–6 create the constitution or spec branch and commit after you
+  agree; prompt 8 opens the plan-review PR; prompt 9 creates the Lane 0
+  branch. Part B shrank to one table (step → prompt → where → what you do)
+  plus what a prompt can't do: pushing the constitution and spec branches
+  (Antigravity has no bot login in the project folder, and its rules forbid
+  your login), setting up lane worktrees (they must exist before the agent
+  starts in them), reviewing and cleaning up after a merge, and the release
+  tag (gate 3). The push command refuses to run on `main`. Antigravity's
+  project-folder commits use `git -c user.name=antigravity-agent`, never
+  `git config`, so your own commits keep your name. Spec branches commit even
+  though `make test` reports the not-yet-written acceptance tests.

@@ -7,6 +7,9 @@ Follow .claude/claude-security-guidance.md and the spec-policy skill (.agents/sk
 Write the test first. Run `make test` before every commit.
 Commit as `antigravity-agent` and add a trailer naming the model, e.g.
 `Model: gemini-3-pro via Antigravity`.
+In the project folder (not a lane worktree), commit with
+`git -c user.name=antigravity-agent -c user.email=you+antigravity@example.com commit`,
+never by changing git config, and never push from there: the human pushes.
 Push with the GitHub App token, never your own login; for `gh` commands use
 `GH_TOKEN=$(AGENT_BOT=antigravity uv run -q scripts/agent_token.py) gh ...`.
 Skim the headings in LESSONS.md before planning. Unfinished work goes behind a flag

@@ -203,7 +203,7 @@ AGENT_BOT=$AGENT_BOT uv run -q scripts/agent_token.py | cut -c1-4    # ghs_
 ```
 
 Each agent asks for its own token with `AGENT_BOT=<name>`. The lanes set it for
-you (README B7), and the agents' rule files tell them to. An agent without
+you ([README lane worktrees](README.md#lane-worktrees)), and the agents' rule files tell them to. An agent without
 its own App falls back to the shared `agent.json`, and each bot's token is
 cached separately. `scripts/setup.sh` offers this choice too.
 
