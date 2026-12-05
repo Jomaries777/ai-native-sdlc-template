@@ -274,6 +274,11 @@ three problems, each fixed with a failing test first, plus a new guard:
   moved to a new Prompt 17 (step 12). Prompt 9 commits Lane 0 as
   claude-agent with `git -c`, never `git config`. The intent-to-spec shortcut
   checks out the draft spec PR and still does clarify, plan and tasks.
+- **Prompts inside the steps:** each Part B step now shows the full prompt
+  to paste, in place, so you never jump to another part. Prompt 9 appears in
+  both step 8 (Lane 0) and step 10. Part C keeps only the prompts used
+  outside the steps (bug fix, pre-PR check, PR fix, session close, trim
+  CLAUDE.md), without numbers.
 
 ## AC gate and the spec PR (2026-12-05)
 - **Bug:** `check_ac_coverage.py` failed as soon as a spec had an `AC-NNN`
@@ -288,7 +293,7 @@ three problems, each fixed with a failing test first, plus a new guard:
   first `## ` heading counts, so body text such as "Status: draft or
   published" can't make a spec without the header line lenient. The
   `[abuse]` check applies at every status.
-  Prompt 17 (finish the feature, step 12) sets Done.
+  The Part B step 12 prompt (finish the feature) sets Done.
 - **Rejected:** strict only on a release tag (a forgotten test would surface
   only at gate 3, and it would block releasing a half-built feature behind a
   flag); strict once the Lanes table's files exist (parses free-form
