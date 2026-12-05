@@ -53,3 +53,28 @@ def test_tpl_014_failure_exit_code(tmp_path: Path, capsys: pytest.CaptureFixture
     write(tmp_path / "specs/001-x/spec.md", "AC-001 [abuse]")
     assert gate.main(tmp_path) == 1
     assert "AC-001" in capsys.readouterr().err
+
+
+SPEC_PR_SPEC = """# Feature Specification: CSV export
+
+**Feature Branch**: `001-csv-export`
+**Status**: Draft
+
+## Acceptance criteria
+- **AC-001** [abuse] Given a path with `../`, when I export, then it is refused.
+"""
+
+
+def test_tpl_014_spec_pr_without_acceptance_tests_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TPL-014: the spec PR (gate 1) adds only specs/NNN-<slug>/, before any lane
+    has written an acceptance test. The required `acceptance` check must pass,
+    or the human cannot merge it under the main ruleset."""
+    monkeypatch.delenv("GITHUB_REF_TYPE", raising=False)  # a PR runs on a branch
+    folder = tmp_path / "specs/001-csv-export"
+    write(folder / "intent.md", "# Intent: CSV export\n")
+    write(folder / "spec.md", SPEC_PR_SPEC)
+    write(folder / "plan.md", "# Plan: CSV export\n")
+    write(folder / "tasks.md", "# Tasks: CSV export\n")
+    assert gate.main(tmp_path) == 0
