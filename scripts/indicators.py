@@ -2,12 +2,10 @@
 
     python3 scripts/indicators.py [--end YYYY-MM-DD] [--dry-run]
 
-Builds the Plan and Design rows of the weekly report from the `specs/` and
-`intents/` git history and the merged PRs from `gh pr list`, for the 7 UTC days
-ending on `--end` inclusive (default: most recent Friday before the run, UTC), and
-writes the markdown table to stdout and `$GITHUB_STEP_SUMMARY`. The gh rows (PR, CI,
-Deploy, Incident) and publishing the `indicators` issue come in later changes, so
-for now every run is a dry run.
+Builds the six-row weekly report (Plan, Design, PR, CI, Deploy, Incident) for the
+7 UTC days ending on `--end` inclusive (default: most recent Friday before the run,
+UTC) and writes the markdown table to stdout and `$GITHUB_STEP_SUMMARY`. Publishing
+the `indicators` issue comes in a later change, so for now every run is a dry run.
 Failing sources become `unavailable` and exit 0.
 """
 
@@ -91,6 +89,10 @@ def _parse_iso(stamp: Any) -> datetime:
     return dt.astimezone(UTC)
 
 
+def _is_int(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
 def _checked(items: JsonList, pred: Callable[[Mapping[str, Any]], bool]) -> JsonList:
     return items if items is not None and all(pred(x) for x in items) else None
 
@@ -107,6 +109,23 @@ def _valid_merged_pr(pr: Mapping[str, Any]) -> bool:
     except (KeyError, TypeError, ValueError):
         return False
     return True
+
+
+def _valid_run(run_item: Mapping[str, Any]) -> bool:
+    conc = run_item.get("conclusion")
+    return (
+        (conc is None or isinstance(conc, str))
+        and isinstance(run_item.get("status", "completed"), str)
+        and isinstance(run_item.get("displayTitle", ""), str)
+    )
+
+
+def _valid_issue(issue: Mapping[str, Any]) -> bool:
+    return (
+        isinstance(issue.get("title"), str)
+        and _is_int(issue.get("number", 0))
+        and isinstance(issue.get("state", ""), str)
+    )
 
 
 def _is_loose_intent(parts: tuple[str, ...]) -> bool:
@@ -238,6 +257,80 @@ def design_row(history: SpecsHistory | None, end: date) -> Row:
     return Row("Design", list(zip(labels, vals, strict=True)), "specs/ git log")
 
 
+def pr_row(merged_prs: JsonList, open_prs: JsonList) -> Row:
+    """Build the PR row (merged, median hours, open now). Example: ``pr_row([], [])``."""
+    prs = _checked(merged_prs, _valid_merged_pr)
+    opened = _checked(open_prs, lambda p: _is_int(p.get("number")))
+    merged_val = NA if prs is None else str(len(prs))
+    open_val = NA if opened is None else str(len(opened))
+    vals = [("merged", merged_val), ("median h open->merge", _safe_pr_median(prs)),
+            ("open now", open_val)]  # fmt: skip
+    return Row("PR", vals, "gh pr list")
+
+
+def ci_row(runs: JsonList) -> Row:
+    """Build the CI row (runs on main, pass rate). Example: ``ci_row([])``."""
+    valid = _checked(runs, _valid_run)
+    if valid is None:
+        vals = (NA, NA)
+    else:
+        completed = [r for r in valid if r.get("status", "completed") == "completed"]
+        passed = sum(1 for r in completed if r.get("conclusion") == "success")
+        rate = f"{round(100 * passed / len(completed))}%" if completed else IDLE
+        vals = (str(len(valid)), rate)
+    return Row("CI", [("runs on main", vals[0]), ("pass rate", vals[1])], "gh run list (ci.yml)")
+
+
+def _latest_drill(drills: JsonList) -> str:
+    valid = _checked(drills, _valid_run)
+    if valid is None:
+        return NA
+    try:
+        ordered = sorted(valid, key=lambda r: _parse_iso(r["createdAt"]), reverse=True)
+    except (KeyError, TypeError, ValueError):
+        return NA
+    conclusions = (
+        str(r["conclusion"])
+        for r in ordered
+        if r.get("status", "completed") == "completed" and r.get("conclusion")
+    )
+    return next(conclusions, IDLE)
+
+
+def deploy_row(releases: JsonList, staging: JsonList, drills: JsonList) -> Row:
+    """Build Deploy row from workflow runs. Example: ``deploy_row([], [], [])``."""
+    valid_rel = _checked(releases, _valid_run)
+    valid_stg = _checked(staging, _valid_run)
+    if valid_rel is None:
+        rel_ok, rel_fail = NA, NA
+    else:
+        rel_ok = str(sum(1 for r in valid_rel if r.get("conclusion") == "success"))
+        failed = {"failure", "timed_out", "startup_failure"}
+        rel_fail = str(sum(1 for r in valid_rel if r.get("conclusion") in failed))
+    staging_val = NA if valid_stg is None else str(len(valid_stg))
+    vals = [("releases ok", rel_ok), ("releases failed", rel_fail),
+            ("staging deploys", staging_val), ("last drill", _latest_drill(drills))]  # fmt: skip
+    return Row("Deploy", vals, "gh run list (release, deploy-staging, rollback-drill)")
+
+
+def incident_row(issues: JsonList, rollbacks: JsonList) -> Row:
+    """Build Incident row from issues and rollbacks. Example: ``incident_row([], [])``."""
+    valid_issues = _checked(issues, _valid_issue)
+    valid_rb = _checked(rollbacks, _valid_run)
+    if valid_issues is None:
+        mon_val, drill_val = NA, NA
+    else:
+        titles = [str(i["title"]) for i in valid_issues]
+        mon_val = str(sum(1 for t in titles if t.startswith("Monitor:")))
+        drill_val = str(sum(1 for t in titles if t.startswith("Drill:")))
+    p_rb = "rollback production"
+    prod = (str(r.get("displayTitle", "")).startswith(p_rb) for r in (valid_rb or ()))
+    rb_val = NA if valid_rb is None else str(sum(prod))
+    vals = [("monitor alerts", mon_val), ("drill alerts", drill_val),
+            ("production rollbacks", rb_val)]  # fmt: skip
+    return Row("Incident", vals, "gh issue list, gh run list (rollback.yml)")
+
+
 def _fetch_list(cmd: Sequence[str], runner: Runner) -> list[Mapping[str, Any]] | None:
     try:
         parsed = run_json(cmd, runner)
@@ -256,6 +349,23 @@ def _in_window(items: JsonList, field: str, start: datetime, finish: datetime) -
         return None
 
 
+def _fetch_runs(
+    workflow: str,
+    runner: Runner,
+    window: tuple[datetime, datetime] | None = None,
+    branch: str = "",
+) -> JsonList:
+    cmd = ["gh", "run", "list", "--workflow", workflow] + (["--branch", branch] if branch else [])
+    if window is not None:
+        week = f"{window[0].date()}..{(window[1] - timedelta(days=1)).date()}"
+        cmd += ["--created", week]
+    fields = "conclusion,status,displayTitle,createdAt"
+    runs = _checked(
+        _fetch_list([*cmd, "--limit", str(LIMIT), "--json", fields], runner), _valid_run
+    )
+    return runs if window is None else _in_window(runs, "createdAt", *window)
+
+
 def build_report(end: date, repo: Path = Path(), runner: Runner = run) -> IndicatorsReport:
     """Gather git/gh sources into `IndicatorsReport`. Example: ``build_report(date.today())``."""
     window = week_window(end)
@@ -270,7 +380,24 @@ def build_report(end: date, repo: Path = Path(), runner: Runner = run) -> Indica
         runner,
     )  # fmt: skip
     merged_prs = _in_window(_checked(merged_raw, _valid_merged_pr), "mergedAt", *window)
-    rows = [plan_row(history, merged_prs, end), design_row(history, end)]
+    open_cmd = ["gh", "pr", "list", "--state", "open", "--limit", str(LIMIT), "--json", "number"]
+    open_prs = _fetch_list(open_cmd, runner)
+    issues_raw = _fetch_list(
+        ["gh", "issue", "list", "--state", "all", "--search", f"created:{week}",
+         "--limit", str(LIMIT), "--json", "number,title,state,createdAt"],
+        runner,
+    )  # fmt: skip
+    issues = _in_window(_checked(issues_raw, _valid_issue), "createdAt", *window)
+    rel = _fetch_runs("release.yml", runner, window)
+    stg = _fetch_runs("deploy-staging.yml", runner, window)
+    rows = [
+        plan_row(history, merged_prs, end),
+        design_row(history, end),
+        pr_row(merged_prs, open_prs),
+        ci_row(_fetch_runs("ci.yml", runner, window, branch="main")),
+        deploy_row(rel, stg, _fetch_runs("rollback-drill.yml", runner)),
+        incident_row(issues, _fetch_runs("rollback.yml", runner, window)),
+    ]
     return IndicatorsReport(end, rows)
 
 
