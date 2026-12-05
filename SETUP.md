@@ -1,70 +1,254 @@
-# Setting up a repo created from this template
+# Set up a new project from this template
 
-Do these in order. Steps 1–3 take about 10 minutes; the rest can wait until
-the weekend the guide introduces them. Commands assume macOS with Homebrew.
+Do this once per project (about an hour). Commands assume macOS with Homebrew
+and the GitHub CLI logged in (`brew install gh && gh auth login`). When
+you're done, build your first feature with
+[README Part B](README.md#part-b-build-a-feature-with-spec-kit).
 
-## 1. Tools on your machine (once)
+- [The quick way: one guided command](#the-quick-way-one-guided-command)
+- [1. Install the tools](#1-install-the-tools)
+- [2. Create the repo and bootstrap it](#2-create-the-repo-and-bootstrap-it)
+- [3. Connect Claude to GitHub](#3-connect-claude-to-github)
+- [4. Semgrep token (optional)](#4-semgrep-token-optional)
+- [5. Give the agents their own GitHub identity](#5-give-the-agents-their-own-github-identity-before-parallel-lanes)
+- [6. Deploys](#6-deploys-when-you-have-somewhere-to-deploy)
+- [7. Aikido (optional)](#7-aikido-optional)
+- [8. Check you're done](#8-check-youre-done)
+- [Notes](#notes)
+
+## The quick way: one guided command
+
+Create your repo from the template, then let the setup script walk you
+through the rest:
+
+```bash
+gh repo create budget-cli --template Jomaries777/ai-native-sdlc-template --public --clone
+cd budget-cli && scripts/setup.sh
+```
+
+For each step it says what it does and why, asks before changing anything,
+and skips anything already done. If you stop halfway, run it again and it
+continues where you left off. It covers steps 1 to 6 below:
+
+1. **Tools:** installs whatever is missing (uv, gitleaks, Claude Code, Spec
+   Kit) and logs `gh` in.
+2. **Bootstrap:** renames the package (default: the repo name), applies the
+   GitHub settings, then commits on a branch, opens the PR, watches its
+   checks and waits for you to merge it.
+3. **Claude in GitHub:** starts Claude Code so you can install the Claude
+   GitHub app, then checks that its secret was saved.
+4. **Optional steps:**
+   - the Semgrep token;
+   - the agents' GitHub App: opens the GitHub page, then asks for the IDs,
+     stores the key privately and tests a token;
+   - deploys: environments, URLs, and switching deploys on.
+
+Secrets are typed into `gh` or saved to files outside the repo, never printed.
+To see what's done without changing anything:
+
+```bash
+scripts/setup.sh --check
+```
+
+The steps below do the same thing by hand, one bash block at a time.
+
+## 1. Install the tools
+
 ```bash
 brew install uv gh gitleaks
+curl -fsSL https://claude.ai/install.sh | bash
 uv tool install specify-cli --from git+https://github.com/github/spec-kit.git
 gh auth login
 ```
-Also install Claude Code, Antigravity and PyCharm (guide Part 1).
 
-## 2. Bootstrap the new repo
-After "Use this template" on GitHub and cloning it:
+Also install **Antigravity** (writes specs) and **PyCharm** (where you review
+diffs). In PyCharm, add the Claude Code plugin from Settings → Plugins, and
+after the bootstrap (step 2) point the project interpreter at `.venv`.
+
+Check that everything is on your PATH:
+
 ```bash
-scripts/bootstrap.sh <new-name>
+for tool in git uv gh gitleaks claude specify; do
+  command -v "$tool" >/dev/null && echo "ok      $tool" || echo "MISSING $tool"
+done
 ```
-`<new-name>`: lowercase letters, digits and hyphens, e.g. `budget-cli`.
-It renames the `app` package, installs dependencies and pre-commit hooks,
-runs `make test`, and applies GitHub settings that templates don't copy:
-the `ui-approved` label, a `main` ruleset (PR required; checks `lint`,
-`unit`, `acceptance`, `security`, `ui-review`; no force pushes or deletion),
-Dependabot alerts, and CodeQL default setup if the repo is public.
-On a private repo on GitHub Free, rulesets aren't available, so it skips the
-ruleset and says so; make the repo public or upgrade, then re-run.
-Re-running it is safe. Then commit on a branch and open a PR:
+
+If `claude` or `specify` is missing right after installing, run
+`uv tool update-shell` and open a new terminal.
+
+## 2. Create the repo and bootstrap it
+
+### Create your repo from the template
+
+Pick a name: lowercase letters, digits and single hyphens, e.g. `budget-cli`.
+
+```bash
+NAME=budget-cli
+gh repo create "$NAME" --template Jomaries777/ai-native-sdlc-template --public --clone
+cd "$NAME"
+```
+
+Use `--private` instead of `--public` if you prefer. On GitHub Free, a
+private repo gets no branch ruleset, no CodeQL and no environment approvals,
+so your own discipline is the only merge gate.
+
+### Run the bootstrap
+
+```bash
+scripts/bootstrap.sh "$NAME" --dry-run   # preview: changes nothing
+scripts/bootstrap.sh "$NAME"
+```
+
+It renames the `app` package to your name, installs dependencies and
+pre-commit hooks, runs `make test`, and applies the GitHub settings a
+template can't copy: the `ui-approved` label, a `main` ruleset (PR required;
+checks `lint`, `unit`, `acceptance`, `security`, `ui-review`; no force pushes
+or deletion), Dependabot alerts, and CodeQL on public repos. Re-running it is
+safe. On a private repo on GitHub Free it skips the ruleset and says why.
+
+### Commit the bootstrap through a pull request
+
+`main` only accepts pull requests, so start the habit now:
+
 ```bash
 git switch -c chore/bootstrap
-git add -A && SKIP=plan-sync git commit -m "chore: bootstrap from template"
+git add -A
+SKIP=plan-sync git commit -m "chore: bootstrap from template"
+git push -u origin chore/bootstrap
+gh pr create --fill
+gh pr checks --watch     # wait for lint, unit, acceptance, security, ui-review
 ```
 
-## 3. Claude in GitHub (guide Part 3, Step 1)
-In Claude Code, run `/install-github-app`. It stores `CLAUDE_CODE_OAUTH_TOKEN`
-as a repo secret. Until then, `claude-review` skips without failing.
+When every check is green, merge it on GitHub (gate 2), then:
 
-## 4. Semgrep (optional, guide Part 5)
-Sign in at semgrep.dev with GitHub, add the repo, create a CI token and save
-it as the repo secret `SEMGREP_APP_TOKEN`. Without it, `make security` uses
-Semgrep's open-source rules.
+```bash
+git switch main && git pull && git branch -d chore/bootstrap
+```
 
-## 5. Agent identity: GitHub App (guide Part 4b, Step 0)
-Create `<you>-agents` (Contents and Pull requests read/write only), save its
-key to `~/.config/<new-name>/agent.pem` (`chmod 600`) and its IDs to
-`~/.config/<new-name>/agent.json`. Never commit either file.
+## 3. Connect Claude to GitHub
 
-## 6. Deploys (guide Parts 3, 7 and 8)
-Everything deploy-related is switched off until you finish this step.
-1. Put your real deploy command in `scripts/deploy.sh` (it receives
-   `staging|production` and the folder holding the built wheel).
-2. Settings → Environments: create `production` (add yourself as a required
-   reviewer; available on public repos) and `staging`.
-3. Repo variables: `PROD_URL`, `STAGING_URL` (each serves `/health`), then
-   `DEPLOY_ENABLED=true`.
-4. Rehearse once: tag `v0.0.1`, tag `v0.0.2`, then run `rollback.yml` with
-   `tag=v0.0.1` and check the smoke test passes.
-5. The `deploy` MCP server (`.mcp.json`) uses the GitHub App from step 5:
-   add the Actions (read and write) permission to the App first.
+Start Claude Code in the repo and run the installer inside it:
 
-On a private repo on GitHub Free there are no environment protection rules,
+```bash
+claude
+# then type:  /install-github-app
+```
+
+It stores `CLAUDE_CODE_OAUTH_TOKEN` as a repo secret. Until then, Claude's PR
+review, CI triage, evals and intent-to-spec skip with a notice instead of
+failing. Check it's there:
+
+```bash
+gh secret list | grep CLAUDE_CODE_OAUTH_TOKEN
+```
+
+## 4. Semgrep token (optional)
+
+Without it, `make security` uses Semgrep's open-source rules. To use your
+Semgrep account, sign in at semgrep.dev with GitHub, add the repo, create a
+CI token, then:
+
+```bash
+gh secret set SEMGREP_APP_TOKEN    # paste the token when asked
+```
+
+## 5. Give the agents their own GitHub identity (before parallel lanes)
+
+Agent lanes push as a GitHub App you own, with 1-hour tokens, never as you.
+
+1. On GitHub: Settings → Developer settings → GitHub Apps → New GitHub App.
+   Name it `<you>-agents`, untick Webhook → Active, and give it **Contents**
+   and **Pull requests** read/write only. Create it, note the **App ID**,
+   generate a private key (`.pem`), then install it on this repo only. The
+   number at the end of the install page's URL is the **installation ID**.
+2. Save the key and IDs outside the repo:
+
+```bash
+NAME=$(basename "$(git rev-parse --show-toplevel)")
+mkdir -p ~/.config/"$NAME"
+mv ~/Downloads/<you>-agents.*.private-key.pem ~/.config/"$NAME"/agent.pem
+chmod 600 ~/.config/"$NAME"/agent.pem
+cat > ~/.config/"$NAME"/agent.json <<EOF
+{ "app_id": "<APP_ID>", "installation_id": "<INSTALLATION_ID>",
+  "key_path": "~/.config/$NAME/agent.pem" }
+EOF
+```
+
+3. Check the token helper works (it prints a token starting with `ghs_`):
+
+```bash
+uv run -q scripts/agent_token.py | cut -c1-4
+```
+
+Never commit either file; gitleaks blocks the key if you try.
+
+4. PRs the App opens aren't yours, so make them need your approval:
+   Settings → Rules → `main` → **Require approvals: 1**, and keep the App off
+   the bypass list. (Or keep 0 approvals and treat your merge click as the
+   gate.) Check the current setting:
+
+```bash
+gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets" \
+  -q '.[] | select(.name == "main") | .id' |
+  xargs -I{} gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets/{}" \
+  -q '.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count'
+```
+
+## 6. Deploys (when you have somewhere to deploy)
+
+Every deploy stays off until you finish this step.
+
+```bash
+REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+
+# 1. Put your real deploy command in scripts/deploy.sh (it receives
+#    staging|production and the folder holding the built wheel).
+"${EDITOR:-nano}" scripts/deploy.sh
+
+# 2. Environments: staging, and production with you as required reviewer.
+gh api -X PUT "repos/$REPO/environments/staging" >/dev/null
+gh api -X PUT "repos/$REPO/environments/production" --input - >/dev/null <<EOF
+{"reviewers": [{"type": "User", "id": $(gh api user -q .id)}]}
+EOF
+
+# 3. Where each environment answers /health, then switch deploys on.
+gh variable set STAGING_URL --body "https://staging.example.com"
+gh variable set PROD_URL --body "https://example.com"
+gh variable set DEPLOY_ENABLED --body true
+```
+
+On a private repo on GitHub Free, production can't have a required reviewer,
 so your tag push is the only release gate.
 
-## 7. Aikido (optional, guide Part 5)
-Free plan, this repo only, staging URL as the one domain, code/dependency/
-secret scanners off. Never point it at production.
+Rehearse a release and a rollback once
+([README Part D](README.md#part-d-everyday-commands)), then add the
+**Actions: read and write** permission to the agents' App so Claude's
+`deploy` tools (`.mcp.json`) can start staging deploys and ask you before a
+production rollback.
+
+## 7. Aikido (optional)
+
+Aikido is a free scanner that attacks your running app. Use the free plan,
+this repo only, with the staging URL as its one domain, and turn its code,
+dependency and secret scanners off (CI already does those). Never point it at
+production.
+
+## 8. Check you're done
+
+```bash
+make test                                   # lint, unit, acceptance: all green
+gh secret list                              # CLAUDE_CODE_OAUTH_TOKEN (+ SEMGREP_APP_TOKEN)
+gh label list | grep ui-approved
+gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets" -q '.[].name'
+scripts/setup.sh --check                    # the same checks, as a summary
+```
+
+Then open Claude Code and Antigravity in the repo and type `/speckit`: the
+Spec Kit commands (`/speckit-specify`, `/speckit-plan`, ...) appear in both.
+Next: [README Part B](README.md#part-b-build-a-feature-with-spec-kit).
 
 ## Notes
+
 - Windows without symlinks: copy `.agents/skills/<name>` into `.claude/skills/`.
 - If the repo becomes private: CodeQL and environment protection rules stop
   working on GitHub Free; turn CodeQL off in Settings → Code security.

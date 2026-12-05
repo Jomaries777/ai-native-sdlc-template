@@ -201,3 +201,37 @@ three problems, each fixed with a failing test first, plus a new guard:
 - **Known, not fixed:** `cli.py`'s `prog` becomes `budget_cli` while the
   console script is `budget-cli`; the guard copies only `git ls-files`, so a
   new file must be added to git before it counts.
+
+## README guide (2026-12-05)
+- README.md is now the step-by-step guide: Part A sets up a repo from the
+  template (bash for every step), Part B walks one feature through Spec Kit
+  and the three gates, Part C holds the prompt templates (Spec Kit 1.4.8
+  spelling, `/speckit-specify`), Part D the everyday commands.
+- The bootstrap now keeps README.md and only replaces its title, so the guide
+  carries into every project made from the template.
+- Prompt 16 merges main into a lane instead of rebasing: the guard blocks the
+  force push a rebased, already-pushed branch would need.
+- **Guided setup:** `scripts/setup.sh` (installs uv if needed, then runs
+  `scripts/setup_project.py` with Python 3.12) walks the one-time steps in
+  order: tools, bootstrap, bootstrap PR, Claude in GitHub, then the optional
+  Semgrep token, agents' App and deploys. Each step has a read-only check, so
+  re-runs skip finished steps and `--check` reports without changing
+  anything. It reuses `bootstrap.validate_name` and `bootstrap.sh`, never
+  prints secrets, refuses to run in the template itself, and keeps
+  `DEPLOY_ENABLED` off until `scripts/deploy.sh` holds a real command.
+  Feature work (Part B) stays a guide: it runs through agents and your gates.
+- **Setup review follow-ups (verifier):** every command's exit code is
+  checked and the walk-through stops at the first failure. The bootstrap PR
+  step resumes an unpushed `chore/bootstrap`, reuses an existing branch, and
+  won't commit from a feature branch. Bootstrap counts as done only when the
+  pre-commit hook and the `ui-approved` label exist. `--check` reads `main`
+  through the GitHub API instead of `git fetch`. On private repos, deploys
+  warn up front, report failed environment calls, and leave `DEPLOY_ENABLED`
+  off by default unless you are production's required reviewer. Tools in
+  `~/.local/bin` are found, with a PATH hint. The Tools step prints its exact
+  commands (including the Claude Code installer) before asking.
+- **Setup moved to SETUP.md:** README Part A is now the one command plus a
+  link. SETUP.md holds the full walk-through (the quick way, then steps 1-8 as
+  bash). It keeps the old step numbers (2 bootstrap, 3 Claude, 5 agents' App,
+  6 deploys, 7 Aikido), so references in scripts, GUIDE-MAP.md and
+  `release.yml` stay right without touching the workflow.
