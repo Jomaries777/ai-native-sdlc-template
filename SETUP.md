@@ -182,9 +182,34 @@ uv run -q scripts/agent_token.py | cut -c1-4
 
 Never commit either file; gitleaks blocks the key if you try.
 
-4. PRs the App opens aren't yours, so make them need your approval:
-   Settings → Rules → `main` → **Require approvals: 1**, and keep the App off
-   the bypass list. (Or keep 0 approvals and treat your merge click as the
+**One bot per agent (optional).** With one shared App, every agent's PRs show
+the same bot, and commits tell agents apart only by author name. Instead, you
+can give each agent its own App, so GitHub shows `<you>-claude-agent[bot]`,
+`<you>-antigravity-agent[bot]` and so on, and you can revoke one without the
+others. Create one App per agent with the same settings as above, then save
+each one under the agent's name:
+
+```bash
+NAME=$(basename "$(git rev-parse --show-toplevel)")
+AGENT_BOT=claude                         # then antigravity, then junie
+mkdir -p ~/.config/"$NAME"
+mv ~/Downloads/<you>-$AGENT_BOT-agent.*.private-key.pem ~/.config/"$NAME"/agent-$AGENT_BOT.pem
+chmod 600 ~/.config/"$NAME"/agent-$AGENT_BOT.pem
+cat > ~/.config/"$NAME"/agent-$AGENT_BOT.json <<EOF
+{ "app_id": "<APP_ID>", "installation_id": "<INSTALLATION_ID>",
+  "key_path": "~/.config/$NAME/agent-$AGENT_BOT.pem" }
+EOF
+AGENT_BOT=$AGENT_BOT uv run -q scripts/agent_token.py | cut -c1-4    # ghs_
+```
+
+Each agent asks for its own token with `AGENT_BOT=<name>`. The lanes set it for
+you (README B7), and the agents' rule files tell them to. An agent without
+its own App falls back to the shared `agent.json`, and each bot's token is
+cached separately. `scripts/setup.sh` offers this choice too.
+
+4. PRs the agents open aren't yours, so make them need your approval:
+   Settings → Rules → `main` → **Require approvals: 1**, and keep every
+   agents' App off the bypass list. (Or keep 0 approvals and treat your merge click as the
    gate.) Check the current setting:
 
 ```bash
@@ -222,7 +247,7 @@ so your tag push is the only release gate.
 
 Rehearse a release and a rollback once
 ([README Part D](README.md#part-d-everyday-commands)), then add the
-**Actions: read and write** permission to the agents' App so Claude's
+**Actions: read and write** permission to Claude's App (or the shared one) so its
 `deploy` tools (`.mcp.json`) can start staging deploys and ask you before a
 production rollback.
 

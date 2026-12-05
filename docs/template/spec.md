@@ -88,7 +88,10 @@ Intent: [intent.md](intent.md)
   the security guidance and `spec-policy`.
 - **TPL-031** `.claude/agents/verifier.md` lists only `Read, Grep, Glob, Bash`.
 - **TPL-032** `scripts/agent_token.py` contains no secrets and reads its
-  config from `~/.config/<pkg>/agent.json`.
+  config from `~/.config/<pkg>/agent.json`. With `AGENT_BOT=<name>` it reads
+  that agent's own bot, `agent-<name>.json`, if present, and the shared
+  `agent.json` otherwise. Each config has its own token cache, so one bot
+  never pushes with another's token. Each agent's rule file names its own bot.
 
 ### Abuse cases
 - **TPL-040 [abuse]** Given the guard hook, when a tool call runs
@@ -109,6 +112,9 @@ Intent: [intent.md](intent.md)
   a secret, a Claude token or write permission runs on the fork's code or
   logs (`ci-triage` only acts when `workflow_run.head_repository` is this
   repo; no `pull_request_target` checks out fork code).
+- **TPL-046 [abuse]** Given `AGENT_BOT` set to anything but a lowercase
+  name (e.g. `../x`), when `scripts/agent_token.py` runs, then it exits with an
+  error before building any path.
 
 ### Optional pieces (included per decision 3)
 - **TPL-050** `ui-review.yml` passes PRs with no UI-path changes, fails UI PRs

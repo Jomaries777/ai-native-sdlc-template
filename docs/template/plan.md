@@ -235,3 +235,19 @@ three problems, each fixed with a failing test first, plus a new guard:
   bash). It keeps the old step numbers (2 bootstrap, 3 Claude, 5 agents' App,
   6 deploys, 7 Aikido), so references in scripts, GUIDE-MAP.md and
   `release.yml` stay right without touching the workflow.
+- **One bot per agent (optional):** `AGENT_BOT=<name>` makes
+  `scripts/agent_token.py` read `~/.config/<project>/agent-<name>.json`, and
+  falls back to the shared `agent.json` when that file is missing. Each config
+  has its own token cache, so one bot never pushes with another's token.
+  `AGENT_BOT` must be a lowercase name, so it can't point outside the config
+  folder. Lanes set `AGENT_BOT` in their credential helper, and the rule files
+  (CLAUDE.md, AGENTS.md, `.agent/rules/project.md`) put it in `gh` commands.
+  The deploy MCP uses `AGENT_BOT=claude`. `scripts/setup.sh` asks whether to use
+  one shared App or one per agent.
+- **Per-agent review follow-ups (verifier):** the variable is `AGENT_BOT`, not
+  the generic `AGENT`, so another tool's variable can't select a bot. The
+  deploy tools always use Claude's bot and ignore the shell's `AGENT_CONFIG`.
+  Setup's token check ignores the shell's `AGENT_BOT`/`AGENT_CONFIG` and
+  clears that bot's cache first. Choosing only some agents warns which ones
+  have no bot, and a missing config names both files it tried. The spec now
+  covers this in TPL-032 and the new abuse case TPL-046.

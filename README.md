@@ -188,9 +188,13 @@ for N in 1 2; do
   git -C "$DIR" config --worktree user.email "you+claude@example.com"
   git -C "$DIR" config --worktree credential.https://github.com.helper ""
   git -C "$DIR" config --worktree --add credential.https://github.com.helper \
-    '!f() { test "$1" = get && echo username=x-access-token && echo "password=$(uv run -q "$(git rev-parse --show-toplevel)/scripts/agent_token.py")"; }; f'
+    '!f() { test "$1" = get && echo username=x-access-token && echo "password=$(AGENT_BOT=claude uv run -q "$(git rev-parse --show-toplevel)/scripts/agent_token.py")"; }; f'
 done
 ```
+
+`AGENT_BOT=claude` makes the lane push as Claude's own bot when you created one
+([SETUP.md step 5](SETUP.md#5-give-the-agents-their-own-github-identity-before-parallel-lanes)),
+and as the shared bot otherwise.
 
 Open one terminal per lane and paste [Prompt 9](#9-build-one-lane-claude-code-one-session-per-worktree)
 with that lane's number:
@@ -200,9 +204,21 @@ cd ../"$NAME"-lane1 && uv sync && claude
 ```
 
 Overflow work (docs, help text, small isolated tasks) can go to Antigravity
-as Lane 4: create the worktree the same way with `user.name
-"antigravity-agent"`, open that folder as its own Antigravity workspace and
-paste [Prompt 14](#14-overflow-lane-antigravity).
+as Lane 4, with its own author and bot:
+
+```bash
+DIR="../$(basename "$PWD")-lane4"
+git worktree add "$DIR" -b "feat/$NNN-lane4"
+git -C "$DIR" config extensions.worktreeConfig true
+git -C "$DIR" config --worktree user.name "antigravity-agent"
+git -C "$DIR" config --worktree user.email "you+antigravity@example.com"
+git -C "$DIR" config --worktree credential.https://github.com.helper ""
+git -C "$DIR" config --worktree --add credential.https://github.com.helper \
+  '!f() { test "$1" = get && echo username=x-access-token && echo "password=$(AGENT_BOT=antigravity uv run -q "$(git rev-parse --show-toplevel)/scripts/agent_token.py")"; }; f'
+```
+
+Open that folder as its own Antigravity workspace and paste
+[Prompt 14](#14-overflow-lane-antigravity).
 
 Unfinished work can still merge: put it behind a flag in
 `src/<package>/flags.toml` (default `false`) and list the flag in `NEXT.md`.
@@ -448,7 +464,7 @@ that order:
 1. Merge the latest main into the lane branch and run `make test`.
 2. If there is a conflict, stop and show it to me. Never resolve it by
    deleting the other lane's code.
-3. Open a PR with `GH_TOKEN=$(uv run -q scripts/agent_token.py) gh pr create`
+3. Open a PR with `GH_TOKEN=$(AGENT_BOT=claude uv run -q scripts/agent_token.py) gh pr create`
    titled "<feature>: lane <N>", linking the spec.
 4. Wait for me to merge it before starting the next lane.
 After the last lane, open one PR that folds every "Lane notes" section

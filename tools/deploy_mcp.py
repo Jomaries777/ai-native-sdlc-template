@@ -31,6 +31,12 @@ def agent_token() -> str:
         capture_output=True,
         text=True,
         check=True,
+        # Claude Code calls these tools: always Claude's own bot (or the shared one),
+        # whatever AGENT_BOT or AGENT_CONFIG the shell happens to have.
+        env={
+            **{k: v for k, v in os.environ.items() if k != "AGENT_CONFIG"},
+            "AGENT_BOT": "claude",
+        },
     )
     return out.stdout.strip()
 

@@ -50,11 +50,133 @@ def test_tpl_032_config_path_follows_project_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("AGENT_CONFIG", raising=False)
+    monkeypatch.delenv("AGENT_BOT", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "budget-cli"\n')
     assert agent_token.config_path(tmp_path) == Path("~/.config/budget-cli/agent.json").expanduser()
     assert agent_token.cache_path(tmp_path).name == "budget-cli-agent-token.json"
     monkeypatch.setenv("AGENT_CONFIG", str(tmp_path / "custom.json"))
     assert agent_token.config_path(tmp_path) == tmp_path / "custom.json"
+
+
+@pytest.fixture
+def agent_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A project named budget-cli and an empty home folder."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("AGENT_CONFIG", raising=False)
+    monkeypatch.delenv("AGENT_BOT", raising=False)
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "budget-cli"\n')
+    folder = tmp_path / "home/.config/budget-cli"
+    folder.mkdir(parents=True)
+    (folder / "agent.json").write_text("{}")
+    return tmp_path
+
+
+def test_agent_picks_its_own_bot(agent_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """AGENT_BOT=claude uses agent-claude.json, with a token cache of its own."""
+    folder = agent_home / "home/.config/budget-cli"
+    (folder / "agent-claude.json").write_text("{}")
+    monkeypatch.setenv("AGENT_BOT", "claude")
+    config = agent_token.config_path(agent_home)
+    assert config == folder / "agent-claude.json"
+    assert agent_token.cache_path(agent_home, config).name == "budget-cli-agent-claude-token.json"
+
+
+def test_agent_without_its_own_bot_uses_the_shared_one(
+    agent_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AGENT_BOT", "junie")
+    config = agent_token.config_path(agent_home)
+    assert config == agent_home / "home/.config/budget-cli/agent.json"
+    assert agent_token.cache_path(agent_home, config).name == "budget-cli-agent-token.json"
+
+
+def test_each_config_gets_its_own_cache(agent_home: Path) -> None:
+    folder = agent_home / "home/.config/budget-cli"
+    names = {
+        agent_token.cache_path(agent_home, folder / f"{stem}.json").name
+        for stem in ("agent", "agent-claude", "agent-antigravity")
+    }
+    assert len(names) == 3
+    elsewhere = agent_token.cache_path(agent_home, agent_home / "other/agent.json")
+    assert elsewhere.name != "budget-cli-agent-token.json"  # an AGENT_CONFIG override
+
+
+@pytest.mark.parametrize("name", ["../x", "Claude", "a b", "x;id", "-x", ""])
+def test_agent_name_is_validated(
+    agent_home: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """TPL-046 [abuse]: AGENT_BOT can't point the helper outside the config folder."""
+    monkeypatch.setenv("AGENT_BOT", name)
+    if name:
+        with pytest.raises(SystemExit):
+            agent_token.config_path(agent_home)
+    else:
+        assert agent_token.config_path(agent_home).name == "agent.json"
+
+
+def test_missing_config_says_how_to_create_it(agent_home: Path) -> None:
+    (agent_home / "home/.config/budget-cli/agent.json").unlink()
+    with pytest.raises(SystemExit, match=r"scripts/setup\.sh"):
+        agent_token.main(agent_home)
+
+
+def test_missing_bot_names_both_files(agent_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An agent with no bot of its own, and no shared bot: say which files were tried."""
+    (agent_home / "home/.config/budget-cli/agent.json").unlink()
+    monkeypatch.setenv("AGENT_BOT", "antigravity")
+    with pytest.raises(SystemExit) as error:
+        agent_token.main(agent_home)
+    assert "agent-antigravity.json" in str(error.value)
+    assert "agent.json" in str(error.value)
+
+
+def test_agent_config_beats_agent_bot(agent_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = agent_home / "home/.config/budget-cli"
+    (folder / "agent-claude.json").write_text("{}")
+    monkeypatch.setenv("AGENT_BOT", "claude")
+    monkeypatch.setenv("AGENT_CONFIG", str(agent_home / "custom.json"))
+    assert agent_token.config_path(agent_home) == agent_home / "custom.json"
+
+
+def test_main_reads_this_bots_cache(
+    agent_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = agent_home / "home/.config/budget-cli"
+    (folder / "agent-claude.json").write_text("{}")
+    cache = agent_home / "home/.cache"
+    cache.mkdir(parents=True)
+    future = time.time() + 3000
+    for stem, token in (("agent", "ghs_shared"), ("agent-claude", "ghs_claude")):
+        (cache / f"budget-cli-{stem}-token.json").write_text(
+            json.dumps({"token": token, "expires": future})
+        )
+    monkeypatch.setenv("AGENT_BOT", "claude")
+    agent_token.main(agent_home)
+    assert capsys.readouterr().out.strip() == "ghs_claude"
+    monkeypatch.delenv("AGENT_BOT")
+    agent_token.main(agent_home)
+    assert capsys.readouterr().out.strip() == "ghs_shared"
+
+
+@pytest.mark.parametrize(
+    ("path", "bot"),
+    [
+        ("CLAUDE.md", "claude"),
+        ("AGENTS.md", "junie"),
+        (".agent/rules/project.md", "antigravity"),
+    ],
+)
+def test_each_agent_asks_for_its_own_bot(path: str, bot: str) -> None:
+    """Every rule file's token command names its own agent, and no other."""
+    found = set(re.findall(r"AGENT_BOT=(\w+)", (ROOT / path).read_text()))
+    assert found == {bot}
+
+
+def test_lane_credential_helpers_name_their_agent() -> None:
+    readme = (ROOT / "README.md").read_text()
+    assert "password=$(AGENT_BOT=claude uv run" in readme
+    assert "password=$(AGENT_BOT=antigravity uv run" in readme
 
 
 def test_cached_token_used_until_five_minutes_before_expiry(tmp_path: Path) -> None:

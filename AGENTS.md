@@ -8,7 +8,7 @@
 - Work only in your own worktree and branch (bulk lane: `chore/<task>-lane5`), one small
   task per PR. Write the test first and run `make test` before every commit.
 - Commit as `junie-agent` with a trailer naming the model, e.g. `Model: junie-lite`.
-- Push with the GitHub App token: `GH_TOKEN=$(uv run -q scripts/agent_token.py) gh ...`.
+- Push with your GitHub App token: `GH_TOKEN=$(AGENT_BOT=junie uv run -q scripts/agent_token.py) gh ...`.
 - Another agent (the Claude Code verifier) checks your branch before a PR; a human merges.
 - Skim the headings in LESSONS.md before planning. Unfinished work goes behind a flag
   in `src/<pkg>/flags.toml` (default false). You never deploy.
