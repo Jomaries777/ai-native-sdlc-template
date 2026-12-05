@@ -192,8 +192,9 @@ the code that drifts from this plan.
   says so. Draft PRs also need a public repo or a paid plan for private ones. Not set
   by `bootstrap.py`; lane 5 should add both to SETUP.md (T051).
 - After the verifier pass:
-  - dedupe counts only PRs with `isCrossRepository == false`, so a fork PR reusing
-    `intent/…` is never commented on, linked, or handed to the 3σ prompt;
+  - dedupe asks `gh api …/pulls?state=open&head={owner}:<branch>` and keeps only PRs
+    whose head repo is the base repo, so a fork PR reusing `intent/…` is never
+    commented on, linked, or handed to the 3σ prompt, however many there are;
   - the author's login never reaches the slug (re-slugged by `slug_for`, refused by
     `validate`) and is also matched when spelled with spaces, dots or underscores;
   - mentions are defused by turning `@` into a full-width `＠` instead of backticks
@@ -209,6 +210,12 @@ the code that drifts from this plan.
   `IntentSource.body` (`clip_body`), which `publish` does not do by itself.
 - Known behaviour: if the maintainer closes a monitor intent PR unmerged while the
   breach goes on, the next daily run opens a new one (new dated slug).
+- `defuse_mentions` also changes `@` in code and URLs (`＠pytest.fixture`,
+  `medium.com/＠user`) inside drafted intents; accepted, since the file is reviewed.
+- For T055 (live check): confirm gh fills `{owner}` inside the `pulls?head=` query,
+  and that a full-width at sign does not notify anyone.
+- Lane 3's workflow keeps its per-issue `concurrency` group (contracts/workflows.md),
+  which covers relabel races the same way `concurrency: monitor` does here.
 ### Lane 3
 ### Lane 4
 ### Lane 5

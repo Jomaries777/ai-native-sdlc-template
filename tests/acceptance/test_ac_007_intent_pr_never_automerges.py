@@ -29,6 +29,6 @@ def test_ac_007_intent_pr_never_automerges(
     assert all("--draft" in c for c in creates)
     assert not [c for c in calls if c[:2] in (["pr", "merge"], ["pr", "ready"], ["pr", "review"])]
     assert not [c for c in calls if "--auto" in c or "auto-merge" in " ".join(c).lower()]
-    api_paths = [arg for c in calls if c[0] == "api" for arg in c[1:] if not arg.startswith("-")]
-    assert not [p for p in api_paths if p.endswith("/merge") or p == "graphql"]
-    assert not [p for p in api_paths if "/pulls" in p]  # no API route to merge or review
+    assert not [c for c in calls if c[:2] == ["api", "graphql"]]  # e.g. enablePullRequestAutoMerge
+    writes = [c[c.index("-X") + 2] for c in calls if c[0] == "api" and "-X" in c]
+    assert not [path for path in writes if "/pulls" in path]  # no API merge, review or edit

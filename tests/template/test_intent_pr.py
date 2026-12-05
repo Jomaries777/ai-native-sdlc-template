@@ -74,10 +74,10 @@ class Gh:
         self.calls.append(cmd)
         if any(tuple(cmd[: len(f)]) == f for f in self.failing):
             raise subprocess.CalledProcessError(1, cmd, stderr="HTTP 502")
-        if cmd[:3] == ["gh", "pr", "list"]:
-            seen = len(self.named("pr", "list"))
+        if is_pr_query(cmd):
+            seen = len([c for c in self.calls if is_pr_query(c)])
             prs = self.later_prs if self.later_prs is not None and seen > 1 else self.open_prs
-            return json.dumps([{"isCrossRepository": False} | pr for pr in prs])
+            return json.dumps([rest_pr(pr) for pr in prs])
         if cmd[:3] == ["gh", "issue", "view"]:
             if self.issue_view_raw is not None:
                 return self.issue_view_raw
@@ -106,6 +106,21 @@ class Gh:
         (put,) = self.named("api", "-X", "PUT")
         raw = next(a for a in put if a.startswith("content=")).removeprefix("content=")
         return base64.b64decode(raw).decode()
+
+
+def rest_pr(pr: dict[str, object]) -> dict[str, object]:
+    """A REST `pulls` entry; isCrossRepository True means its head is a fork."""
+    head = "someone/demo" if pr.get("isCrossRepository") else "me/demo"
+    return {
+        "number": pr["number"],
+        "html_url": pr["url"],
+        "head": {"repo": {"full_name": head}},
+        "base": {"repo": {"full_name": "me/demo"}},
+    }
+
+
+def is_pr_query(cmd: list[str]) -> bool:
+    return cmd[:2] == ["gh", "api"] and cmd[2].startswith("repos/{owner}/{repo}/pulls?")
 
 
 def option(call: list[str], name: str) -> str:
@@ -349,8 +364,11 @@ def test_fork_pr_on_the_same_branch_name_is_ignored() -> None:
     outcome = intent_pr.open_or_update_intent_pr(monitor_source(), content(source=RUN_LINK), gh)
     assert outcome == f"opened {PR_URL}"
     assert gh.named("pr", "comment") == []
-    (listing,) = gh.named("pr", "list")
-    assert "isCrossRepository" in option(listing, "--json")
+    (query,) = [c for c in gh.calls if is_pr_query(c)]
+    assert query[2] == (
+        "repos/{owner}/{repo}/pulls?state=open"
+        "&head={owner}:intent/monitor-ci_pass_rate_main&per_page=100"
+    )  # review N1: GitHub filters to this repo's branch, not a 30-row client-side list
 
 
 def test_pr_opened_meanwhile_stops_the_branch_delete() -> None:

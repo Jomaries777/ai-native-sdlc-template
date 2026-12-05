@@ -214,14 +214,23 @@ class GhOutputError(Exception):
 
 
 def open_pr_url(branch: str, runner: Runner) -> str | None:
-    """Our open PR from `branch`. A fork PR with the same branch name is not ours."""
-    cmd = ["gh", "pr", "list", "--head", branch, "--state", "open"]
-    cmd += ["--json", "number,url,isCrossRepository"]
-    prs = run_json(cmd, runner) or []
+    """Our open PR from `branch`, or None.
+
+    GitHub filters by `head=<owner>:<branch>`, so PRs from forks that reuse the
+    branch name never count, however many there are (no 30-row client-side list).
+    """
+    query = f"{API}/pulls?state=open&head={{owner}}:{branch}&per_page=100"
+    prs = run_json(["gh", "api", query], runner) or []
     if not isinstance(prs, list) or not all(isinstance(pr, dict) for pr in prs):
-        raise GhOutputError(f"gh pr list returned {prs!r:.200}")
-    ours = [pr for pr in prs if pr.get("isCrossRepository") is False and pr.get("url")]
-    return str(ours[0]["url"]) if ours else None
+        raise GhOutputError(f"gh api pulls returned {prs!r:.200}")
+    ours = [
+        pr
+        for pr in prs
+        if pr.get("html_url")
+        and pr.get("head", {}).get("repo", {}).get("full_name")
+        == pr.get("base", {}).get("repo", {}).get("full_name")
+    ]
+    return str(ours[0]["html_url"]) if ours else None
 
 
 def issue_state(ref: int | str, runner: Runner, fields: str = "state") -> dict[str, str]:

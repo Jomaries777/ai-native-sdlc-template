@@ -47,10 +47,10 @@ class FakeGh:
             return json.dumps(self.open_issues)
         if cmd[:3] == ["gh", "issue", "create"]:
             return f"{ISSUE_URL}\n"
-        if cmd[:3] == ["gh", "pr", "list"]:
+        if cmd[:2] == ["gh", "api"] and "/pulls?" in cmd[2]:
             if self.pr_list_raw is not None:
                 return self.pr_list_raw
-            return json.dumps([{"isCrossRepository": False} | pr for pr in self.open_prs])
+            return json.dumps([rest_pr(pr) for pr in self.open_prs])
         if cmd[:3] == ["gh", "pr", "create"]:
             if self.pr_fails:
                 raise subprocess.CalledProcessError(
@@ -66,6 +66,17 @@ class FakeGh:
 
     def named(self, *prefix: str) -> list[list[str]]:
         return [c for c in self.calls if tuple(c[1 : 1 + len(prefix)]) == prefix]
+
+
+def rest_pr(pr: dict[str, object]) -> dict[str, object]:
+    """A REST `pulls` entry; isCrossRepository True means its head is a fork."""
+    head = "someone/demo" if pr.get("isCrossRepository") else "me/demo"
+    return {
+        "number": pr["number"],
+        "html_url": pr["url"],
+        "head": {"repo": {"full_name": head}},
+        "base": {"repo": {"full_name": "me/demo"}},
+    }
 
 
 def test_tpl_025_bands_are_sorted_and_complete() -> None:

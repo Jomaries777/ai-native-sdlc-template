@@ -13,6 +13,7 @@ RUN_LINK = "https://github.com/me/demo/actions/runs/999"
 ISSUE_URL = "https://github.com/me/demo/issues/7"
 PR_URL = "https://github.com/me/demo/pull/8"
 ISSUE_TITLE = "Monitor: CI pass rate dropped"
+PULLS = f"repos/{{owner}}/{{repo}}/pulls?state=open&head={{owner}}:{BRANCH}&per_page=100"
 
 
 def ci_runs(recent_passes: int) -> list[dict[str, str]]:
@@ -25,14 +26,16 @@ def scenario(
     recent_passes: int = 4, pr_open: bool = False, issue_open: bool = False
 ) -> list[dict[str, Any]]:
     """Rules for one monitor run. 4 of 5 is 2 sigma, 3 of 5 is 3 sigma."""
-    open_prs = [{"number": 8, "url": PR_URL, "isCrossRepository": False}] if pr_open else []
+    ours = {"number": 8, "html_url": PR_URL, "head": {"repo": {"full_name": "me/demo"}},
+            "base": {"repo": {"full_name": "me/demo"}}}  # fmt: skip
+    open_prs = [ours] if pr_open else []
     issues = [{"number": 7, "title": ISSUE_TITLE, "url": ISSUE_URL}] if issue_open else []
     return [
         {"match": ["run", "list"], "stdout": ci_runs(recent_passes)},
         {"match": ["issue", "list"], "stdout": issues},
         {"match": ["issue", "create"], "stdout": f"{ISSUE_URL}\n"},
         {"match": ["issue", "comment"], "stdout": ""},
-        {"match": ["pr", "list"], "stdout": open_prs},
+        {"match": ["api", PULLS], "stdout": open_prs},
         {"match": ["pr", "comment"], "stdout": ""},
         {"match": ["pr", "create"], "stdout": f"{PR_URL}\n"},
         {"match": ["api", "repos/{owner}/{repo}/git/ref/heads/main"], "stdout": "abc123\n"},
