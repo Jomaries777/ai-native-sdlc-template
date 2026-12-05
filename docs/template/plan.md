@@ -230,3 +230,8 @@ three problems, each fixed with a failing test first, plus a new guard:
   off by default unless you are production's required reviewer. Tools in
   `~/.local/bin` are found, with a PATH hint. The Tools step prints its exact
   commands (including the Claude Code installer) before asking.
+- **Setup moved to SETUP.md:** README Part A is now the one command plus a
+  link. SETUP.md holds the full walk-through (the quick way, then steps 1-8 as
+  bash). It keeps the old step numbers (2 bootstrap, 3 Claude, 5 agents' App,
+  6 deploys, 7 Aikido), so references in scripts, GUIDE-MAP.md and
+  `release.yml` stay right without touching the workflow.

@@ -11,7 +11,7 @@ lanes, and you own three gates:
 Agents do everything else, inside guardrails that run on every edit, commit
 and pull request.
 
-- [Part A: Set up a new project](#part-a-set-up-a-new-project-once-about-1-hour)
+- [Part A: Set up a new project](#part-a-set-up-a-new-project) (details in [SETUP.md](SETUP.md))
 - [Part B: Build a feature with Spec Kit](#part-b-build-a-feature-with-spec-kit)
 - [Part C: Prompt templates](#part-c-prompt-templates)
 - [Part D: Everyday commands](#part-d-everyday-commands)
@@ -19,228 +19,23 @@ and pull request.
 
 ---
 
-## Part A: Set up a new project (once, about 1 hour)
+## Part A: Set up a new project
 
-Commands assume macOS with Homebrew and the GitHub CLI logged in
-(`brew install gh && gh auth login`).
-
-### The quick way: one guided command
-
-Create your repo from the template, then let the setup script walk you
-through the rest:
+Once per project, about an hour. Create your repo from the template, then let
+the guided setup walk you through the rest:
 
 ```bash
 gh repo create budget-cli --template Jomaries777/ai-native-sdlc-template --public --clone
 cd budget-cli && scripts/setup.sh
 ```
 
-For each step it says what it does and why, asks before changing anything,
-and skips anything already done. If you stop halfway, run it again and it
-continues where you left off. It covers:
+It installs the tools, bootstraps the repo through its first PR, connects
+Claude to GitHub, and offers the optional Semgrep token, agents' GitHub App
+and deploys. It asks before each step and skips what's done; run
+`scripts/setup.sh --check` any time to see where you are.
 
-1. **Tools:** installs whatever is missing (uv, gitleaks, Claude Code, Spec
-   Kit) and logs `gh` in.
-2. **Bootstrap:** renames the package (default: the repo name) and applies
-   the GitHub settings.
-3. **Bootstrap pull request:** commits on `chore/bootstrap`, opens the PR,
-   watches its checks, and waits for you to merge it.
-4. **Claude in GitHub:** starts Claude Code so you can run
-   `/install-github-app`, then checks that the secret was saved.
-5. **Optional steps:**
-   - the Semgrep token;
-   - the agents' GitHub App: opens the GitHub page, then asks for the IDs,
-     stores the key privately and tests a token;
-   - deploys: environments, URLs and `DEPLOY_ENABLED`.
-
-Secrets are typed into `gh` or saved to files outside the repo, never printed.
-To see what's done without changing anything:
-
-```bash
-scripts/setup.sh --check
-```
-
-Then go to [Part B](#part-b-build-a-feature-with-spec-kit). The manual steps
-below do the same thing by hand, one bash block at a time;
-[SETUP.md](SETUP.md) has more background.
-
-### A1. Install the tools
-
-```bash
-brew install uv gh gitleaks
-curl -fsSL https://claude.ai/install.sh | bash
-uv tool install specify-cli --from git+https://github.com/github/spec-kit.git
-gh auth login
-```
-
-Also install **Antigravity** (writes specs) and **PyCharm** (where you review
-diffs). In PyCharm, add the Claude Code plugin from Settings → Plugins, and
-after the bootstrap (A3) point the project interpreter at `.venv`.
-
-Check that everything is on your PATH:
-
-```bash
-for tool in git uv gh gitleaks claude specify; do
-  command -v "$tool" >/dev/null && echo "ok      $tool" || echo "MISSING $tool"
-done
-```
-
-### A2. Create your repo from this template
-
-Pick a name: lowercase letters, digits and single hyphens, e.g. `budget-cli`.
-
-```bash
-NAME=budget-cli
-gh repo create "$NAME" --template Jomaries777/ai-native-sdlc-template --public --clone
-cd "$NAME"
-```
-
-Use `--private` instead of `--public` if you prefer. On GitHub Free, a
-private repo gets no branch ruleset, no CodeQL and no environment approvals,
-so your own discipline is the only merge gate.
-
-### A3. Run the bootstrap
-
-```bash
-scripts/bootstrap.sh "$NAME" --dry-run   # preview: changes nothing
-scripts/bootstrap.sh "$NAME"
-```
-
-It renames the `app` package to your name, installs dependencies and
-pre-commit hooks, runs `make test`, and applies the GitHub settings a
-template can't copy: the `ui-approved` label, a `main` ruleset (PR required;
-checks `lint`, `unit`, `acceptance`, `security`, `ui-review`; no force pushes
-or deletion), Dependabot alerts, and CodeQL on public repos. Re-running it is
-safe.
-
-### A4. Commit the bootstrap through a pull request
-
-`main` only accepts pull requests, so start the habit now:
-
-```bash
-git switch -c chore/bootstrap
-git add -A
-SKIP=plan-sync git commit -m "chore: bootstrap from template"
-git push -u origin chore/bootstrap
-gh pr create --fill
-gh pr checks --watch     # wait for lint, unit, acceptance, security, ui-review
-```
-
-When every check is green, merge it on GitHub (gate 2), then:
-
-```bash
-git switch main && git pull && git branch -d chore/bootstrap
-```
-
-### A5. Connect Claude to GitHub
-
-Start Claude Code in the repo and run the installer inside it:
-
-```bash
-claude
-# then type:  /install-github-app
-```
-
-It stores `CLAUDE_CODE_OAUTH_TOKEN` as a repo secret. Until then, Claude's PR
-review, CI triage, evals and intent-to-spec skip with a notice instead of
-failing. Check it's there:
-
-```bash
-gh secret list | grep CLAUDE_CODE_OAUTH_TOKEN
-```
-
-### A6. Semgrep token (optional)
-
-Without it, `make security` uses Semgrep's open-source rules. To use your
-Semgrep account, sign in at semgrep.dev with GitHub, add the repo, create a
-CI token, then:
-
-```bash
-gh secret set SEMGREP_APP_TOKEN    # paste the token when asked
-```
-
-Aikido (a free scanner that attacks your running app) is optional too; set it
-up once you have a staging URL ([SETUP.md](SETUP.md) step 7).
-
-### A7. Give the agents their own GitHub identity (before parallel lanes)
-
-Agent lanes push as a GitHub App you own, with 1-hour tokens, never as you.
-
-1. On GitHub: Settings → Developer settings → GitHub Apps → New GitHub App.
-   Name it `<you>-agents`, untick Webhook → Active, and give it **Contents**
-   and **Pull requests** read/write only. Create it, note the **App ID**,
-   generate a private key (`.pem`), then install it on this repo only. The
-   number at the end of the install page's URL is the **installation ID**.
-2. Save the key and IDs outside the repo:
-
-```bash
-mkdir -p ~/.config/"$NAME"
-mv ~/Downloads/<you>-agents.*.private-key.pem ~/.config/"$NAME"/agent.pem
-chmod 600 ~/.config/"$NAME"/agent.pem
-cat > ~/.config/"$NAME"/agent.json <<EOF
-{ "app_id": "<APP_ID>", "installation_id": "<INSTALLATION_ID>",
-  "key_path": "~/.config/$NAME/agent.pem" }
-EOF
-```
-
-3. Check the token helper works (it prints a token starting with `ghs_`):
-
-```bash
-uv run -q scripts/agent_token.py | cut -c1-4
-```
-
-Never commit either file; gitleaks blocks the key if you try.
-
-4. PRs the App opens aren't yours, so make them need your approval:
-   Settings → Rules → `main` → **Require approvals: 1**, and keep the App off
-   the bypass list. (Or keep 0 approvals and treat your merge click as the
-   gate.) Check the current setting:
-
-```bash
-gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets" \
-  -q '.[] | select(.name == "main") | .id' |
-  xargs -I{} gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets/{}" \
-  -q '.rules[] | select(.type == "pull_request") | .parameters.required_approving_review_count'
-```
-
-### A8. Deploys (when you have somewhere to deploy)
-
-Every deploy stays off until you finish this step.
-
-```bash
-REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-
-# 1. Put your real deploy command in scripts/deploy.sh (it receives
-#    staging|production and the folder holding the built wheel).
-"${EDITOR:-nano}" scripts/deploy.sh
-
-# 2. Environments: staging, and production with you as required reviewer.
-gh api -X PUT "repos/$REPO/environments/staging" >/dev/null
-gh api -X PUT "repos/$REPO/environments/production" --input - >/dev/null <<EOF
-{"reviewers": [{"type": "User", "id": $(gh api user -q .id)}]}
-EOF
-
-# 3. Where each environment answers /health, then switch deploys on.
-gh variable set STAGING_URL --body "https://staging.example.com"
-gh variable set PROD_URL --body "https://example.com"
-gh variable set DEPLOY_ENABLED --body true
-```
-
-Rehearse a release and a rollback once (see [Part D](#part-d-everyday-commands)),
-then add the **Actions: read and write** permission to the agents' App so
-Claude's `deploy` tools (`.mcp.json`) can start staging deploys and ask you
-before a production rollback.
-
-### A9. Check you're done
-
-```bash
-make test                                   # lint, unit, acceptance: all green
-gh secret list                              # CLAUDE_CODE_OAUTH_TOKEN (+ SEMGREP_APP_TOKEN)
-gh label list | grep ui-approved
-gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets" -q '.[].name'
-```
-
-Then open Claude Code and Antigravity in the repo and type `/speckit`: the
-Spec Kit commands (`/speckit-specify`, `/speckit-plan`, ...) appear in both.
+**[SETUP.md](SETUP.md)** explains each step and has the same steps as bash
+blocks, if you'd rather do them by hand.
 
 ---
 
@@ -312,7 +107,7 @@ git add "intents/$SLUG.md" && git commit -m "intent: $SLUG"
 ```
 
 Shortcut: merge just the intent to `main` instead, and once Claude is
-installed (A5) the `intent-to-spec` workflow opens a draft spec PR for you.
+installed ([SETUP.md step 3](SETUP.md#3-connect-claude-to-github)) the `intent-to-spec` workflow opens a draft spec PR for you.
 
 ### B3. Specify and clarify
 
@@ -451,7 +246,7 @@ gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -
 ```
 
 The release builds the wheel once, smoke-tests it, publishes a GitHub
-release and, when deploys are on (A8), deploys that same file and rolls back
+release and, when deploys are on ([SETUP.md step 6](SETUP.md#6-deploys-when-you-have-somewhere-to-deploy)), deploys that same file and rolls back
 by itself if the smoke test fails.
 
 ### B10. Bugs and the end of a session
@@ -683,7 +478,7 @@ gh workflow run rollback.yml -f tag=v0.1.0 -f target=production   # you, never a
 git worktree list                            # lanes still open
 ```
 
-Before a release, rehearse once with deploys on (A8): tag `v0.0.1`, tag
+Before a release, rehearse once with deploys on ([SETUP.md step 6](SETUP.md#6-deploys-when-you-have-somewhere-to-deploy)): tag `v0.0.1`, tag
 `v0.0.2`, then run `rollback.yml` with `tag=v0.0.1` and check the smoke test
 passes.
 

@@ -342,7 +342,8 @@ def test_run_returns_stdout() -> None:
 
 
 def test_tpl_005_setup_lists_manual_steps_in_order(root: Path) -> None:
-    text = (root / "SETUP.md").read_text()
+    full = (root / "SETUP.md").read_text()
+    text = full[full.index("\n## 1. ") :]  # the steps, after the contents and quick way
     steps = [
         "scripts/bootstrap.sh",
         "/install-github-app",
@@ -356,3 +357,4 @@ def test_tpl_005_setup_lists_manual_steps_in_order(root: Path) -> None:
     positions = [text.index(step) for step in steps]
     assert positions == sorted(positions)
     assert "Dependabot alerts" in text
+    assert "scripts/setup.sh" in full[: full.index("\n## 1. ")]
