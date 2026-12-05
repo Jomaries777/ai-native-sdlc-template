@@ -99,10 +99,10 @@ writing it.
 
 ### Tests for User Story 2 (write first, must FAIL) ⚠️
 
-- [ ] T022 [P] [US2] Acceptance test for AC-005 in `tests/acceptance/test_ac_005_monitor_opens_intent_pr.py`. At 2σ: one push of `IntentFile.branch`, one draft PR adding `IntentFile.path` with a `Source:` link to the run, and an alert issue body containing the PR URL ([data-model.md](data-model.md)).
-- [ ] T023 [P] [US2] Acceptance test for AC-006 in `tests/acceptance/test_ac_006_monitor_no_duplicate_pr.py`. When an open PR on `intent/monitor-ci_pass_rate_main` already exists: no `pr create`, one `pr comment`.
-- [ ] T024 [P] [US2] Acceptance test for AC-007 in `tests/acceptance/test_ac_007_intent_pr_never_automerges.py`. Every `pr create` call has `--draft`, and no `pr merge`, `--auto` or `pr ready` call is ever made.
-- [ ] T025 [P] [US2] Unit tests in `tests/template/test_intent_pr.py`, every field cited from [data-model.md](data-model.md):
+- [x] T022 [P] [US2] Acceptance test for AC-005 in `tests/acceptance/test_ac_005_monitor_opens_intent_pr.py`. At 2σ: one branch `IntentFile.branch` created and one file written to it (via `gh api`), one draft PR adding `IntentFile.path` with a `Source:` link to the run and a link to the alert issue, and a comment on the alert issue with the PR URL ([data-model.md](data-model.md)).
+- [x] T023 [P] [US2] Acceptance test for AC-006 in `tests/acceptance/test_ac_006_monitor_no_duplicate_pr.py`. When an open PR on `intent/monitor-ci_pass_rate_main` already exists: no `pr create`, one `pr comment`.
+- [x] T024 [P] [US2] Acceptance test for AC-007 in `tests/acceptance/test_ac_007_intent_pr_never_automerges.py`. Every `pr create` call has `--draft`, and no `pr merge`, `--auto` or `pr ready` call is ever made.
+- [x] T025 [P] [US2] Unit tests in `tests/template/test_intent_pr.py`, every field cited from [data-model.md](data-model.md):
   - slug and fallback (`IntentFile.path`);
   - branch names (`IntentFile.branch`);
   - truncation (`IntentSource.title`, `IntentSource.body`);
@@ -113,27 +113,27 @@ writing it.
   - `publish` CLI exit codes;
   - `publish` with `kind=issue` when the issue was closed in the meantime: exit 0, nothing pushed;
   - a 20,000-character body still passes the `IntentFile.content` length check.
-- [ ] T026 [US2] Update `tests/template/test_detect.py`:
+- [x] T026 [US2] Update `tests/template/test_detect.py`:
   - at 2σ, expect an intent PR through `intent_pr`, and an issue whose body links the PR instead of holding the draft;
   - add `intent_pr` to the expected `$GITHUB_OUTPUT`.
 
   This is a planned behaviour change (spec FR-006), not a bug fix.
-- [ ] T027 [P] [US2] Workflow guard in `tests/template/test_wf_monitor.py`: TPL-025 still holds, and the 3σ prompt references `steps.detect.outputs.intent_pr` and no longer says "in the issue you open"
+- [x] T027 [P] [US2] Workflow guard in `tests/template/test_wf_monitor.py`: TPL-025 still holds, and the 3σ prompt references `steps.detect.outputs.intent_pr` and no longer says "in the issue you open"
 
 ### Implementation for User Story 2
 
-- [ ] T028 [US2] Implement `scripts/intent_pr.py` per [contracts/cli.md](contracts/cli.md):
+- [x] T028 [US2] Implement `scripts/intent_pr.py` per [contracts/cli.md](contracts/cli.md):
   - the library function `open_or_update_intent_pr`;
   - the `publish` CLI;
   - `slugify`, `validate`, `defuse_mentions`, `strip_author`.
 
   It takes `IntentSource.kind`, `IntentSource.ref` and `IntentSource.link` (the `Source:` line and the branch name), and enforces `IntentFile.path`, `IntentFile.content`, `IntentFile.branch`, `IntentSource.title`, `IntentSource.body` and `IntentSource.author` ([data-model.md](data-model.md)). PRs are always opened with `--draft`. For `kind=issue`, `publish` checks again that the issue is still open just before pushing. If it was closed, it exits 0 with a notice and pushes nothing (spec Edge Cases).
-- [ ] T029 [US2] Change `scripts/detect.py`:
+- [x] T029 [US2] Change `scripts/detect.py`:
   - at level 2 and above, call `open_or_update_intent_pr`, with the content from `intent_draft()`;
   - move the issue find-or-open logic onto `gh_cli.find_or_open_issue`, with a short body linking the PR;
   - write `intent_pr=<url>` to `$GITHUB_OUTPUT`;
   - update the module docstring.
-- [ ] T030 [US2] Change the 3σ prompt in `.github/workflows/monitor.yml` to "comment your diagnosis on the intent PR `${{ steps.detect.outputs.intent_pr }}`". Keep the permissions and cron unchanged.
+- [x] T030 [US2] Change the 3σ prompt in `.github/workflows/monitor.yml` to "comment your diagnosis on the intent PR `${{ steps.detect.outputs.intent_pr }}`". Keep the permissions and cron unchanged.
 
 **Checkpoint**: AC-005…007 pass. The monitor loop no longer needs hand-copying.
 
@@ -218,7 +218,7 @@ writing it.
   - add rows for the drill (play 13), monitor → intent PR (play 14), issue → intent PR (play 1) and the indicators report (Gap 4);
   - remove "Part 8 Gap 4" and "Part 7 Step 7: DORA metrics" from "Left as prompts".
 - [ ] T050 [P] Update the trigger table in `README.md` (rollback-drill, issue-to-intent, indicators) and the plays table rows for plays 01, 13 and 14
-- [ ] T051 [P] Update `SETUP.md`: the new labels come from bootstrap; intent PRs open as drafts and "Ready for review" starts CI; the drill needs two staging releases
+- [ ] T051 [P] Update `SETUP.md`: the new labels come from bootstrap; intent PRs open as drafts and "Ready for review" starts CI; the repo setting "Allow GitHub Actions to create and approve pull requests" must be on (plan.md Lane 2); the drill needs two staging releases
 - [ ] T052 [P] Check `NEXT.md` (no flags were added; note the four gaps closed) and skim the `LESSONS.md` headings for anything to add
 - [ ] T053 Run the local part of `specs/001-playbook-gaps/quickstart.md` and `make test`. Then run the `verifier` subagent on the branch before opening the PR.
 - [ ] T054 In the last PR, set `**Status**: Done` in `specs/001-playbook-gaps/spec.md` once all 16 `test_ac_*` files exist and `make acceptance` passes

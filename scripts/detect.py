@@ -8,10 +8,17 @@ compared with the `window` runs before them:
     sigma      = sqrt(p * (1 - p) / recent)          perfect baseline still has
     z          = (p - recent pass rate) / sigma      some spread)
 
-The highest band in bands.yaml with `sigma <= z` decides the action:
-log, issue (opens one "Monitor: CI pass rate dropped" issue whose body is an
-intent.md draft) or runbook. Writes `level`, `z` and `runbook` to
-$GITHUB_OUTPUT when it is set.
+The highest band in bands.yaml with `sigma <= z` decides the action: log,
+issue or runbook. At 2 sigma and above (spec 001 US2) it:
+
+1. opens (or finds) the "Monitor: CI pass rate dropped" alert issue, which
+   links this run, so the alert never depends on step 2;
+2. opens a draft PR adding `intents/<slug>.md` (write-intent template, links
+   to the run and the alert) through scripts/intent_pr.py, or comments on the
+   one already open for this metric;
+3. links the PR from the alert issue. If the PR fails, it says so there.
+
+Writes `level`, `z`, `runbook` and `intent_pr` to $GITHUB_OUTPUT when it is set.
 
 Usage: uv run python scripts/detect.py [--bands bands.yaml] [--dry-run]
 """
@@ -22,18 +29,19 @@ import math
 import os
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
+from gh_cli import Runner, find_or_open_issue, run
+from intent_pr import IntentSource, open_or_update_intent_pr, run_link
 
 ROOT = Path(__file__).resolve().parents[1]
 ISSUE_TITLE = "Monitor: CI pass rate dropped"
 MIN_BASELINE = 10  # fewer baseline runs than this -> not enough data
-
-Runner = Callable[[Sequence[str]], str]
 
 
 @dataclass(frozen=True)
@@ -45,10 +53,6 @@ class Result:
     action: str
     runbook: str
     reason: str
-
-
-def run(cmd: Sequence[str]) -> str:
-    return subprocess.run(list(cmd), capture_output=True, text=True, check=True).stdout
 
 
 def load_bands(path: Path) -> dict[str, Any]:
@@ -107,70 +111,97 @@ def evaluate(outcomes: list[bool], config: dict[str, Any]) -> Result:
     return Result(level, z, recent_rate, p, action, runbook, reason)
 
 
-def intent_draft(result: Result, config: dict[str, Any]) -> str:
-    """Issue body shaped like intents/<slug>.md, for Friday's /write-intent."""
-    return f"""# Intent: restore the CI pass rate on {config["branch"]}
+def intent_draft(result: Result, config: dict[str, Any], source: str, alert: str) -> str:
+    """intents/<slug>.md content in the write-intent template, for the intent PR."""
+    workflow, branch = config["workflow"], config["branch"]
+    return f"""# Intent: restore the CI pass rate on {branch}
+
+Source: {source}
+Alert: {alert}
 
 ## Problem
-The `{config["workflow"]}` pass rate on `{config["branch"]}` dropped: {result.reason}.
+The `{workflow}` pass rate on `{branch}` dropped: {result.reason}.
 Failing runs slow every lane and hide real regressions.
 
-## Evidence
-- Metric: `{config["metric"]}`, band {result.level} sigma ({result.action}).
-- Recent runs: `gh run list --workflow {config["workflow"]} --branch {config["branch"]}`
-
-## Suggested outcome
+## Outcome
 The pass rate is back within 1 sigma of its baseline for a week.
+
+## Users and systems affected
+- Everyone merging to `{branch}`, and the `{workflow}` workflow.
+- Metric `{config["metric"]}`, band {result.level} sigma ({result.action}).
+
+## Constraints
+- Do not lower the CI gate (lint, unit, acceptance, security) to recover the number.
+- Recent runs: `gh run list --workflow {workflow} --branch {branch}`
+
+## Out of scope
+- Changing the monitor bands in bands.yaml.
 
 ## Open questions
 - Flaky tests, a real regression, or an infrastructure change?
 """
 
 
-def open_issue(result: Result, config: dict[str, Any], runner: Runner = run) -> str:
-    """Open the monitor issue unless one is already open. Return what happened."""
-    existing = json.loads(
-        runner(
-            [
-                "gh",
-                "issue",
-                "list",
-                "--state",
-                "open",
-                "--search",
-                f"in:title {ISSUE_TITLE}",
-                "--json",
-                "number,title",
-            ]
+def alert_body(result: Result, config: dict[str, Any], source: str) -> str:
+    return (
+        f"`{config['metric']}` crossed {result.level} sigma: {result.reason}.\n\n"
+        f"Run: {source}\n\n"
+        "The intent draft arrives as a draft PR, linked in a comment below.\n"
+    )
+
+
+def raise_alert(result: Result, config: dict[str, Any], runner: Runner = run) -> str:
+    """Alert issue, then intent PR, then link them. Return the PR URL ("" if none)."""
+    source = run_link()
+    outcome, issue_url = find_or_open_issue(ISSUE_TITLE, alert_body(result, config, source), runner)
+    print(f"alert issue {outcome}: {issue_url}")
+    today = datetime.now(UTC).date().isoformat()
+    intent = IntentSource(
+        kind="monitor",
+        ref=config["metric"],
+        title=f"restore the CI pass rate on {config['branch']} {today}",
+        link=source,
+    )
+    try:
+        pr = open_or_update_intent_pr(
+            intent, intent_draft(result, config, source, issue_url), runner
         )
-    )
-    if any(issue["title"] == ISSUE_TITLE for issue in existing):
-        return "issue already open"
-    runner(
-        ["gh", "issue", "create", "--title", ISSUE_TITLE, "--body", intent_draft(result, config)]
-    )
-    return "issue opened"
+    except (subprocess.CalledProcessError, ValueError) as error:
+        detail = getattr(error, "stderr", None) or str(error)
+        print(f"::warning::could not open the intent PR: {detail.strip()}")
+        note = f"Could not open the intent PR ({detail.strip()[:300]}). See {source}."
+        runner(["gh", "issue", "comment", issue_url, "--body", note])
+        return ""
+    print(f"intent PR {pr}")
+    if pr.startswith("skipped"):
+        return ""
+    verb, url = pr.split(" ", 1)
+    if verb == "opened" or outcome == "opened":
+        runner(["gh", "issue", "comment", issue_url, "--body", f"Intent PR: {url}"])
+    return url
 
 
-def write_outputs(result: Result, path: str | None) -> None:
+def write_outputs(result: Result, intent_pr: str, path: str | None) -> None:
     if not path:
         return
     with Path(path).open("a") as out:
         out.write(f"level={result.level}\nz={result.z:.2f}\nrunbook={result.runbook}\n")
+        out.write(f"intent_pr={intent_pr}\n")
 
 
 def main(argv: Sequence[str] | None = None, runner: Runner = run) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bands", type=Path, default=ROOT / "bands.yaml")
-    parser.add_argument("--dry-run", action="store_true", help="never open issues")
+    parser.add_argument("--dry-run", action="store_true", help="never open issues or PRs")
     args = parser.parse_args(argv)
 
     config = load_bands(args.bands)
     result = evaluate(fetch_outcomes(config, runner), config)
     print(f"{config['metric']}: level {result.level} ({result.action}): {result.reason}")
+    intent_pr = ""
     if result.level >= 2 and not args.dry_run:
-        print(open_issue(result, config, runner))
-    write_outputs(result, os.environ.get("GITHUB_OUTPUT"))
+        intent_pr = raise_alert(result, config, runner)
+    write_outputs(result, intent_pr, os.environ.get("GITHUB_OUTPUT"))
     return 0
 
 

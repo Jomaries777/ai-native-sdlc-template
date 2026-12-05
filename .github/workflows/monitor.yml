@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write         # 3 sigma: runbook changes arrive as a branch + PR
   pull-requests: write
-  issues: write           # 2 sigma: open the monitor issue
+  issues: write           # 2 sigma: open the monitor alert issue
   actions: write          # gh run list; rollback-last-release starts rollback.yml
   id-token: write
 jobs:
@@ -35,4 +35,5 @@ jobs:
           prompt: |
             The monitor crossed 3 sigma. Follow runbooks/${{ steps.detect.outputs.runbook }}.md
             exactly and nothing else. Changes arrive as a PR; never merge, never push to main.
-            Write your diagnosis as an intent draft in the issue you open.
+            Comment your diagnosis on the intent PR ${{ steps.detect.outputs.intent_pr }}
+            (if that is empty, on the open issue titled "Monitor: CI pass rate dropped").

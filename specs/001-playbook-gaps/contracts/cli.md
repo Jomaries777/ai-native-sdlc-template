@@ -39,11 +39,13 @@ issue_intent.py fill --source <dir>/issue.md --slug <slug> --link <url>
 ## intent_pr.py (lane 2)
 
 ```text
-intent_pr.py publish --slug <slug> --branch <branch> --source-kind issue|monitor \
-                     --source-ref <n|metric> [--author <login>]
-    # validate (data-model IntentFile), strip author, defuse mentions, commit, push,
-    # open DRAFT PR, comment on the issue (issue kind); just before pushing, dedupe again
-    # and (issue kind) re-check the issue is open: closed -> exit 0, nothing pushed
+intent_pr.py publish --from <dir> --slug <slug> --branch <branch> \
+                     --source-kind issue|monitor --source-ref <n|metric> [--author <login>]
+    # <dir> must hold exactly one file, intents/<slug>.md (no links); validate (data-model
+    # IntentFile), strip author, defuse mentions, dedupe, (issue kind) re-check the issue is
+    # open: closed -> exit 0, nothing written; create the branch from main and write the file
+    # through `gh api` (no git push, no credentials in the checkout), open a DRAFT PR,
+    # comment on the issue (issue kind); outputs intent_pr=<url>
 ```
 
 Library API used by `detect.py`:
@@ -64,8 +66,11 @@ the report is still published (exit 0).
 
 ## detect.py (changed)
 
-At level ≥ 2 and not `--dry-run`, it calls `open_or_update_intent_pr` with
-`kind=monitor`, `ref=<metric>`, and content from the existing
-`intent_draft()`. It then opens or finds the alert issue, now with a short
-body that links the PR instead of carrying the draft. Its `$GITHUB_OUTPUT`
-gains `intent_pr=<url>`.
+At level ≥ 2 and not `--dry-run`, it first opens or finds the alert issue
+(body: the reason and the run link), so the alert never depends on the PR. It
+then calls `open_or_update_intent_pr` with `kind=monitor`, `ref=<metric>` and
+content from `intent_draft()`, which links the run (`Source:`) and the alert
+issue. When the PR or the issue is new, it comments `Intent PR: <url>` on the
+issue. If the PR fails, it comments the error on the issue, prints a
+`::warning::`, and still exits 0. Its `$GITHUB_OUTPUT` gains `intent_pr=<url>`
+(empty when no PR).

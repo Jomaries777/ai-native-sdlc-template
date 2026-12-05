@@ -174,6 +174,22 @@ the code that drifts from this plan.
   cancelled or overwritten (one pending run per concurrency group, R4); a job
   timeout raises no alert issue (the red run is the signal).
 ### Lane 2
+- `intent_pr.py` writes through the GitHub API (`gh api` git refs + contents, with
+  gh's `{owner}/{repo}` placeholders) instead of `git push`: monitor.yml checks out
+  with `persist-credentials: false`, and the fake `gh` can see every write. A stale
+  `intent/*` branch with no open PR is deleted and recreated from main.
+- `publish` takes `--from <dir>` (the drafted folder); it refuses links and any file
+  other than `intents/<slug>.md`.
+- `detect.py` opens the alert issue *before* the PR, so the file can link the alert
+  and a PR failure still alerts (commented on the issue, exit 0). The issue links the
+  PR in a comment, not in its body (contracts/cli.md updated). It now imports its
+  siblings `gh_cli` and `intent_pr`; its own `run` and issue dedupe are gone.
+- Monitor slugs carry the date (`restore-the-ci-pass-rate-on-main-YYYY-MM-DD`), so a
+  later breach never collides with a merged intent; the branch stays per metric.
+- Added `tests/acceptance/monitor_helpers.py` (shared fake-gh scenarios for AC-005…007).
+- Needs the repo setting "Allow GitHub Actions to create and approve pull requests"
+  (Settings → Actions → General). Without it `gh pr create` fails and the alert issue
+  says so. Not set by `bootstrap.py`; lane 5 documents it.
 ### Lane 3
 ### Lane 4
 ### Lane 5
