@@ -190,10 +190,10 @@ writing it.
 
 ### Tests for User Story 4 (write first, must FAIL) ⚠️
 
-- [ ] T042 [P] [US4] Acceptance test for AC-013 in `tests/acceptance/test_ac_013_report_six_rows.py`. A seeded history of one intent merged, a spec merged, a PR, CI runs, a deploy and a monitor issue gives one `issue create` with the `indicators` label, a 7-day window, and values in all of `IndicatorsReport.rows` ([data-model.md](data-model.md)). Older `indicators` issues are closed.
-- [ ] T043 [P] [US4] Acceptance test for AC-014 in `tests/acceptance/test_ac_014_empty_rows_not_blank.py`. An empty repository, plus one `gh` source that fails: every row value is `0`, `no activity` or `unavailable` (data-model Row values), and the exit code is 0.
+- [x] T042 [P] [US4] Acceptance test for AC-013 in `tests/acceptance/test_ac_013_report_six_rows.py`. A seeded history of one intent merged, a spec merged, a PR, CI runs, a deploy and a monitor issue gives one `issue create` with the `indicators` label, a 7-day window, and values in all of `IndicatorsReport.rows` ([data-model.md](data-model.md)). Older `indicators` issues are closed.
+- [x] T043 [P] [US4] Acceptance test for AC-014 in `tests/acceptance/test_ac_014_empty_rows_not_blank.py`. An empty repository, plus one `gh` source that fails: every row value is `0`, `no activity` or `unavailable` (data-model Row values), and the exit code is 0.
 - [x] T044 [P] [US4] Acceptance test for AC-015 in `tests/acceptance/test_ac_015_plan_design_from_specs.py`. The Plan and Design values match a seeded `intents/` → `git mv` → `specs/NNN/` history (R5). No other folder (for example `changes/`) is read.
-- [ ] T045 [P] [US4] Unit tests in `tests/template/test_indicators.py`:
+- [x] T045 [P] [US4] Unit tests in `tests/template/test_indicators.py`:
   - each row's computation (R5);
   - `git log --follow` across the `git mv`;
   - medians with 0, 1 and 2 items;
@@ -201,12 +201,12 @@ writing it.
   - rework counting after `tasks.md`;
   - markdown rendering;
   - `--end` parsing.
-- [ ] T046 [P] [US4] Workflow guard in `tests/template/test_wf_indicators.py`: cron, `workflow_dispatch`, permissions, `fetch-depth: 0` ([contracts/workflows.md](contracts/workflows.md))
+- [x] T046 [P] [US4] Workflow guard in `tests/template/test_wf_indicators.py`: cron, `workflow_dispatch`, permissions, `fetch-depth: 0` ([contracts/workflows.md](contracts/workflows.md))
 
 ### Implementation for User Story 4
 
-- [ ] T047 [US4] Implement `scripts/indicators.py` per [contracts/cli.md](contracts/cli.md). It builds `IndicatorsReport.window_end` and `IndicatorsReport.rows` with the Row values in [data-model.md](data-model.md), writes `$GITHUB_STEP_SUMMARY`, and publishes or closes issues through `gh_cli`.
-- [ ] T048 [US4] Create `.github/workflows/indicators.yml` per [contracts/workflows.md](contracts/workflows.md)
+- [x] T047 [US4] Implement `scripts/indicators.py` per [contracts/cli.md](contracts/cli.md). It builds `IndicatorsReport.window_end` and `IndicatorsReport.rows` with the Row values in [data-model.md](data-model.md), writes `$GITHUB_STEP_SUMMARY`, and publishes or closes issues through `gh_cli`.
+- [x] T048 [US4] Create `.github/workflows/indicators.yml` per [contracts/workflows.md](contracts/workflows.md)
 
 **Checkpoint**: AC-013…015 pass.
 
