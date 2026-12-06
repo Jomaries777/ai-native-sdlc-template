@@ -293,7 +293,7 @@ production.
 ```bash
 make test                                   # lint, unit, acceptance: all green
 gh secret list                              # CLAUDE_CODE_OAUTH_TOKEN (+ SEMGREP_APP_TOKEN)
-gh label list --json name -q '.[].name' | grep -cxE 'ui-approved|intent|indicators|drill|monitor'   # 5
+gh label list --limit 200 --json name -q '.[].name' | grep -cxE 'ui-approved|intent|indicators|drill|monitor'   # 5
 gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets" -q '.[].name'
 scripts/setup.sh --check                    # the same checks, as a summary
 ```
