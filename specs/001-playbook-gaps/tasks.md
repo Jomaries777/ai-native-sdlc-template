@@ -190,10 +190,10 @@ writing it.
 
 ### Tests for User Story 4 (write first, must FAIL) ⚠️
 
-- [ ] T042 [P] [US4] Acceptance test for AC-013 in `tests/acceptance/test_ac_013_report_six_rows.py`. A seeded history of one intent merged, a spec merged, a PR, CI runs, a deploy and a monitor issue gives one `issue create` with the `indicators` label, a 7-day window, and values in all of `IndicatorsReport.rows` ([data-model.md](data-model.md)). Older `indicators` issues are closed.
-- [ ] T043 [P] [US4] Acceptance test for AC-014 in `tests/acceptance/test_ac_014_empty_rows_not_blank.py`. An empty repository, plus one `gh` source that fails: every row value is `0`, `no activity` or `unavailable` (data-model Row values), and the exit code is 0.
-- [ ] T044 [P] [US4] Acceptance test for AC-015 in `tests/acceptance/test_ac_015_plan_design_from_specs.py`. The Plan and Design values match a seeded `intents/` → `git mv` → `specs/NNN/` history (R5). No other folder (for example `changes/`) is read.
-- [ ] T045 [P] [US4] Unit tests in `tests/template/test_indicators.py`:
+- [x] T042 [P] [US4] Acceptance test for AC-013 in `tests/acceptance/test_ac_013_report_six_rows.py`. A seeded history of one intent merged, a spec merged, a PR, CI runs, a deploy and a monitor issue gives one `issue create` with the `indicators` label, a 7-day window, and values in all of `IndicatorsReport.rows` ([data-model.md](data-model.md)). Older `indicators` issues are closed.
+- [x] T043 [P] [US4] Acceptance test for AC-014 in `tests/acceptance/test_ac_014_empty_rows_not_blank.py`. An empty repository, plus one `gh` source that fails: every row value is `0`, `no activity` or `unavailable` (data-model Row values), and the exit code is 0.
+- [x] T044 [P] [US4] Acceptance test for AC-015 in `tests/acceptance/test_ac_015_plan_design_from_specs.py`. The Plan and Design values match a seeded `intents/` → `git mv` → `specs/NNN/` history (R5). No other folder (for example `changes/`) is read.
+- [x] T045 [P] [US4] Unit tests in `tests/template/test_indicators.py`:
   - each row's computation (R5);
   - `git log --follow` across the `git mv`;
   - medians with 0, 1 and 2 items;
@@ -201,12 +201,12 @@ writing it.
   - rework counting after `tasks.md`;
   - markdown rendering;
   - `--end` parsing.
-- [ ] T046 [P] [US4] Workflow guard in `tests/template/test_wf_indicators.py`: cron, `workflow_dispatch`, permissions, `fetch-depth: 0` ([contracts/workflows.md](contracts/workflows.md))
+- [x] T046 [P] [US4] Workflow guard in `tests/template/test_wf_indicators.py`: cron, `workflow_dispatch`, permissions, `fetch-depth: 0` ([contracts/workflows.md](contracts/workflows.md))
 
 ### Implementation for User Story 4
 
-- [ ] T047 [US4] Implement `scripts/indicators.py` per [contracts/cli.md](contracts/cli.md). It builds `IndicatorsReport.window_end` and `IndicatorsReport.rows` with the Row values in [data-model.md](data-model.md), writes `$GITHUB_STEP_SUMMARY`, and publishes or closes issues through `gh_cli`.
-- [ ] T048 [US4] Create `.github/workflows/indicators.yml` per [contracts/workflows.md](contracts/workflows.md)
+- [x] T047 [US4] Implement `scripts/indicators.py` per [contracts/cli.md](contracts/cli.md). It builds `IndicatorsReport.window_end` and `IndicatorsReport.rows` with the Row values in [data-model.md](data-model.md), writes `$GITHUB_STEP_SUMMARY`, and publishes or closes issues through `gh_cli`.
+- [x] T048 [US4] Create `.github/workflows/indicators.yml` per [contracts/workflows.md](contracts/workflows.md)
 
 **Checkpoint**: AC-013…015 pass.
 
@@ -214,14 +214,14 @@ writing it.
 
 ## Phase 7: Polish and docs (lane 5, after lanes 1–4)
 
-- [ ] T049 [P] Update `docs/template/GUIDE-MAP.md`:
+- [x] T049 [P] Update `docs/template/GUIDE-MAP.md`:
   - add rows for the drill (play 13), monitor → intent PR (play 14), issue → intent PR (play 1) and the indicators report (Gap 4);
   - remove "Part 8 Gap 4" and "Part 7 Step 7: DORA metrics" from "Left as prompts".
-- [ ] T050 [P] Update the trigger table in `README.md` (rollback-drill, issue-to-intent, indicators) and the plays table rows for plays 01, 13 and 14
-- [ ] T051 [P] Update `SETUP.md`: the new labels come from bootstrap; intent PRs open as drafts and "Ready for review" starts CI; the drill needs two staging releases
-- [ ] T052 [P] Check `NEXT.md` (no flags were added; note the four gaps closed) and skim the `LESSONS.md` headings for anything to add
+- [x] T050 [P] Update the trigger table in `README.md` (rollback-drill, issue-to-intent, indicators) and the plays table rows for plays 01, 13 and 14
+- [x] T051 [P] Update `SETUP.md`: the new labels come from bootstrap; intent PRs open as drafts and "Ready for review" starts CI; the drill needs two staging releases
+- [x] T052 [P] Check `NEXT.md` (no flags were added; note the four gaps closed) and skim the `LESSONS.md` headings for anything to add
 - [ ] T053 Run the local part of `specs/001-playbook-gaps/quickstart.md` and `make test`. Then run the `verifier` subagent on the branch before opening the PR.
-- [ ] T054 In the last PR, set `**Status**: Done` in `specs/001-playbook-gaps/spec.md` once all 16 `test_ac_*` files exist and `make acceptance` passes
+- [x] T054 In the last PR, set `**Status**: Done` in `specs/001-playbook-gaps/spec.md` once all 16 `test_ac_*` files exist and `make acceptance` passes
 - [ ] T055 **After merge, with the maintainer**: run quickstart.md's GitHub steps 2–7. In step 4, check from the run log whether Claude drafted the intent or the fallback did (research R2). Record the result in `specs/001-playbook-gaps/research.md` R2 and in the plan's "Changes during implementation" section, in a small follow-up PR.
 
 ---

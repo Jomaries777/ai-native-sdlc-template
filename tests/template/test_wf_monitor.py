@@ -38,6 +38,13 @@ def test_three_sigma_prompt_points_at_the_intent_pr() -> None:
     assert "in the issue you open" not in prompt
 
 
+def test_three_sigma_prompt_never_finds_the_issue_by_title() -> None:
+    """Anyone can open an issue titled like the alert: name the labelled one detect.py used."""
+    prompt = claude_step()["with"]["prompt"]
+    assert "${{ steps.detect.outputs.alert_issue }}" in prompt
+    assert "titled" not in prompt
+
+
 def test_monitor_runs_one_at_a_time() -> None:
     """Review M2: a manual run never races the cron run on the intent branch."""
     assert load("monitor.yml")["concurrency"] == {"group": "monitor", "cancel-in-progress": False}
