@@ -41,6 +41,7 @@ from intent_pr import GhOutputError, IntentSource, open_or_update_intent_pr, run
 
 ROOT = Path(__file__).resolve().parents[1]
 ISSUE_TITLE = "Monitor: CI pass rate dropped"
+ALERT_LABEL = "monitor"  # only a labelled issue is reused (gh_cli.find_or_open_issue)
 MIN_BASELINE = 10  # fewer baseline runs than this -> not enough data
 
 
@@ -153,7 +154,8 @@ def alert_body(result: Result, config: dict[str, Any], source: str) -> str:
 def raise_alert(result: Result, config: dict[str, Any], runner: Runner = run) -> str:
     """Alert issue, then intent PR, then link them. Return the PR URL ("" if none)."""
     source = run_link()
-    outcome, issue_url = find_or_open_issue(ISSUE_TITLE, alert_body(result, config, source), runner)
+    body = alert_body(result, config, source)
+    outcome, issue_url = find_or_open_issue(ISSUE_TITLE, body, runner, label=ALERT_LABEL)
     print(f"alert issue {outcome}: {issue_url}")
     today = datetime.now(UTC).date().isoformat()
     intent = IntentSource(

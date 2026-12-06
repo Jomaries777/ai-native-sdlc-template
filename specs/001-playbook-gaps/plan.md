@@ -231,6 +231,10 @@ the code that drifts from this plan.
   and that a full-width at sign does not notify anyone.
 - Lane 3's workflow keeps its per-issue `concurrency` group (contracts/workflows.md),
   which covers relabel races the same way `concurrency: monitor` does here.
+- When the stack joined lane 2 with the lane 0 fix above: `detect.py` passes
+  `label=ALERT_LABEL` (`monitor`), so a stranger's open issue titled like the alert is
+  ignored, and `bootstrap.py` creates the `monitor` label. Repos bootstrapped earlier
+  need `scripts/bootstrap.sh` re-run, as for `drill`.
 ### Lane 3
 - `issue_intent.py` gained a third subcommand, `collect` (contracts/cli.md): the
   draft job uploads every file `git status` reports (hidden and deleted ones too,

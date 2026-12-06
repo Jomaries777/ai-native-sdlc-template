@@ -267,13 +267,14 @@ def test_tpl_004_creates_then_updates_ruleset(project: Path) -> None:
 
 
 def test_bootstrap_creates_the_sdlc_labels() -> None:
-    """Spec 001: `intent` (issue -> intent PR), `indicators` (weekly report), `drill` (alert)."""
+    """Spec 001: `intent`, `indicators` (weekly report), `drill` and `monitor` (alerts)."""
     gh = FakeGitHub()
     done = bootstrap.apply_github(gh.repo, gh)
     created = [c for c in gh.calls if c[:3] == ["gh", "label", "create"]]
-    assert [c[3] for c in created] == ["ui-approved", "intent", "indicators", "drill"]
+    assert [c[3] for c in created] == ["ui-approved", "intent", "indicators", "drill", "monitor"]
     assert all("--force" in c and c[-2:] == ["--repo", "me/demo"] for c in created)
-    assert {"label ui-approved", "label intent", "label indicators", "label drill"} <= set(done)
+    labels = ("ui-approved", "intent", "indicators", "drill", "monitor")
+    assert {f"label {name}" for name in labels} <= set(done)
 
 
 def test_tpl_004_ruleset_requires_checks_and_blocks_force_push() -> None:
