@@ -160,8 +160,12 @@ the code that drifts from this plan.
   anyone could open an issue with the alert's title and have it reused. It now takes
   a required `label`, lists with `--label` (not `--search in:title`), reuses an issue
   only when it carries that label and the exact title, and opens new issues with the
-  label. Only people with triage access can add a label. Callers in later lanes
-  (`detect.py` in lane 2) must pass `label=` when they rebase; mypy flags the gap.
+  label. Only people with triage access can add a label (an issue template that
+  applies `drill` or `indicators` would undo this; none exists). Callers in later
+  lanes must pass `label=` when they rebase: lane 2's `detect.py` (whose base copy
+  still matches on title alone) should use a `monitor` label and add it to
+  `bootstrap.py` `LABELS` in the same change. `make lint` runs mypy on `src` only,
+  so lane 2's tests catch a missing `label=` as a runtime `TypeError`, not mypy.
 - `bootstrap.py` also creates the `drill` label. Repos bootstrapped earlier need
   `scripts/bootstrap.sh` re-run (or the label made by hand), or the alert's
   `gh issue create --label drill` fails and the red run is the only signal.

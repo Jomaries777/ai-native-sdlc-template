@@ -151,9 +151,7 @@ Each entry: Decision, Rationale, Alternatives considered.
 - **Decision**: The drill opens an issue titled
   "Drill: staging rollback failed", using the same find-or-open logic as
   the monitor (moved into `gh_cli.py`). The body holds the run link and
-  the release staging was left on. The issue carries the `drill` label and is
-  only reused when it has that label as well as the title, so a stranger's
-  same-titled issue cannot take over the alert.
+  the release staging was left on.
 - **Rationale**: "The same way a monitor breach does" means an issue.
   GitHub notifies the owner by email and on mobile.
 

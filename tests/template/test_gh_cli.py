@@ -102,6 +102,13 @@ def test_find_or_open_issue_needs_the_label_on_the_issue(labels: object) -> None
     assert gh_cli.find_or_open_issue("T", "b", gh, label="drill") == ("opened", "u7")
 
 
+def test_find_or_open_issue_rejects_an_empty_label() -> None:
+    gh = Recorder()
+    with pytest.raises(ValueError, match="label"):
+        gh_cli.find_or_open_issue("T", "b", gh, label="")
+    assert not gh.calls
+
+
 @pytest.mark.parametrize("listing", ['{"not": "a list"}', '["str"]', '[{"title": "T"}]'])
 def test_find_or_open_issue_opens_on_odd_listing(listing: str) -> None:
     gh = Recorder({("gh", "issue", "list"): listing, ("gh", "issue", "create"): "u8"})

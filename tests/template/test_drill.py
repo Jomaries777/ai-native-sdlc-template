@@ -43,12 +43,10 @@ class Gh:
         found: list[dict[str, object]] | None = None,
         release_error: str | None = None,
         failing: Sequence[tuple[str, ...]] = (),
-        open_issues: str = "[]",
     ) -> None:
         self.deploys, self.rollbacks, self.release_error = deploys, rollbacks, release_error
         self.found = found or []
         self.failing = [tuple(f) for f in failing]
-        self.open_issues = open_issues
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd: Sequence[str]) -> str:
@@ -65,7 +63,7 @@ class Gh:
         if cmd[:3] == ["gh", "release", "view"] and self.release_error is not None:
             raise subprocess.CalledProcessError(1, cmd, stderr=self.release_error)
         if cmd[:3] == ["gh", "issue", "list"]:
-            return self.open_issues
+            return "[]"
         if cmd[:3] == ["gh", "issue", "create"]:
             return "https://github.com/me/demo/issues/7"
         return ""

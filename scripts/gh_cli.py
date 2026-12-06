@@ -44,6 +44,8 @@ def find_or_open_issue(
     Never duplicates. The label matters: anyone can open an issue with a given title,
     but only people with triage access can label it, so a stranger's copy is ignored.
     """
+    if not label:
+        raise ValueError("find_or_open_issue needs a label")
     existing = run_json(
         [
             "gh",
