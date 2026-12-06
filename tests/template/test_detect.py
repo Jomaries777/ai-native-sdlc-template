@@ -141,6 +141,7 @@ def test_tpl_025_two_sigma_opens_intent_pr_and_alert(
     assert comment[3] == ISSUE_URL and PR_URL in comment[comment.index("--body") + 1]
     assert "level=2\n" in output.read_text()
     assert f"intent_pr={PR_URL}\n" in output.read_text()
+    assert f"alert_issue={ISSUE_URL}\n" in output.read_text()  # the 3 sigma prompt uses it
 
 
 def test_intent_draft_follows_the_write_intent_template() -> None:
@@ -205,6 +206,7 @@ def test_intent_pr_failure_still_alerts(
     assert "could not open" in comment[comment.index("--body") + 1].lower()
     assert "::warning::" in capsys.readouterr().out
     assert "intent_pr=\n" in output.read_text()
+    assert f"alert_issue={ISSUE_URL}\n" in output.read_text()
 
 
 def test_fork_pr_does_not_count_as_the_intent_pr() -> None:

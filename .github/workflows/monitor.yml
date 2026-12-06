@@ -39,4 +39,4 @@ jobs:
             The monitor crossed 3 sigma. Follow runbooks/${{ steps.detect.outputs.runbook }}.md
             exactly and nothing else. Changes arrive as a PR; never merge, never push to main.
             Comment your diagnosis on the intent PR ${{ steps.detect.outputs.intent_pr }}
-            (if that is empty, on the open issue titled "Monitor: CI pass rate dropped").
+            (if that is empty, on the alert issue ${{ steps.detect.outputs.alert_issue }}).

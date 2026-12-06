@@ -115,6 +115,9 @@ def bootstrapped(project: Path) -> Path:
     return project
 
 
+ALL_LABELS = "\n".join(name for name, _, _ in setup.bootstrap.LABELS)
+
+
 def ctx(root: Path, shell: FakeShell, ui: FakeUI | None = None, **repo: object) -> object:
     return setup.Context(root=root, shell=shell, ui=ui or FakeUI(), repo={**REPO, **repo})
 
@@ -134,7 +137,7 @@ def test_check_mode_reports_and_changes_nothing(project: Path) -> None:
 
 def test_check_mode_after_bootstrap_changes_nothing(bootstrapped: Path) -> None:
     shell = FakeShell(
-        {"gh repo view": json.dumps(REPO), SRC_ON_MAIN: "app", "gh label list": "ui-approved"}
+        {"gh repo view": json.dumps(REPO), SRC_ON_MAIN: "app", "gh label list": ALL_LABELS}
     )
     assert setup.main(["--check"], root=bootstrapped, shell=shell, ui=FakeUI()) == 0
     assert shell.writes() == []  # no git fetch either
@@ -234,8 +237,16 @@ def test_bootstrap_asks_again_after_an_unsafe_name(project: Path) -> None:
 
 
 def test_bootstrap_is_done_when_renamed_hooked_and_labelled(bootstrapped: Path) -> None:
-    shell = FakeShell({"gh label list": "bug\nui-approved"})
+    shell = FakeShell({"gh label list": "bug\n" + ALL_LABELS})
     assert setup.check_bootstrap(ctx(bootstrapped, shell))[0] == "done"
+
+
+def test_bootstrap_from_before_the_alert_labels_is_not_done(bootstrapped: Path) -> None:
+    """The drill and monitor alerts fail without their labels: re-run the bootstrap."""
+    shell = FakeShell({"gh label list": "ui-approved\nintent\nindicators"})
+    state, detail = setup.check_bootstrap(ctx(bootstrapped, shell))
+    assert state == "todo"
+    assert "drill" in detail and "monitor" in detail
 
 
 def test_half_finished_bootstrap_is_not_done(bootstrapped: Path) -> None:

@@ -235,6 +235,11 @@ the code that drifts from this plan.
   `label=ALERT_LABEL` (`monitor`), so a stranger's open issue titled like the alert is
   ignored, and `bootstrap.py` creates the `monitor` label. Repos bootstrapped earlier
   need `scripts/bootstrap.sh` re-run, as for `drill`.
+- After the stack's review: `scripts/setup_project.py --check` counts the bootstrap as
+  done only when every `bootstrap.LABELS` label exists, so an older repo is told to
+  re-run it (the first alert after upgrading opens a new labelled issue; the old
+  unlabelled one is no longer reused). `detect.py` writes `alert_issue=<url>`, and
+  `monitor.yml`'s 3σ prompt names that issue instead of finding one by title.
 ### Lane 3
 - `issue_intent.py` gained a third subcommand, `collect` (contracts/cli.md): the
   draft job uploads every file `git status` reports (hidden and deleted ones too,

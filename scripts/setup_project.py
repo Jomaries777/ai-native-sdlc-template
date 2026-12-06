@@ -245,9 +245,11 @@ def check_bootstrap(c: Context) -> State:
     labels = (
         c.shell.out(["gh", "label", "list", "--json", "name", "-q", ".[].name"]) or ""
     ).split()
-    if hooked and "ui-approved" in labels:
+    missing = [name for name, _, _ in bootstrap.LABELS if name not in labels]
+    if hooked and not missing:
         return "done", "package renamed, hooks installed, GitHub settings applied"
-    return "todo", "renamed, but hooks or GitHub settings are missing: re-run the bootstrap"
+    gaps = ", ".join((["hooks"] if not hooked else []) + [f"label {name}" for name in missing])
+    return "todo", f"renamed, but {gaps} missing: re-run the bootstrap"
 
 
 def run_bootstrap(c: Context) -> None:
