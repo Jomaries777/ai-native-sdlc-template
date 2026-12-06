@@ -9,7 +9,7 @@ description: "Task list template for feature implementation"
 
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
-**Tests**: In this project tests are REQUIRED (constitution, `CLAUDE.md`); treat that as the user's standing request for a TDD approach. Always generate test tasks: one acceptance-test task per `AC-NNN` in spec.md (`tests/acceptance/test_ac_NNN_<slug>.py`, marked `@pytest.mark.acceptance`, driving the app from outside), and unit-test tasks in `tests/unit/` for new logic. Each test task comes before the code it tests, and the test must FAIL before that code is written.
+**Tests**: In this project tests are REQUIRED (`CLAUDE.md`); treat that as the user's standing request for a TDD approach. Always generate test tasks: one acceptance-test task per `AC-NNN` in spec.md (`tests/acceptance/test_ac_NNN_<slug>.py`, marked `@pytest.mark.acceptance`, driving the app from outside), and unit-test tasks in `tests/unit/` for new logic. Each test task comes before the code it tests, and the test must FAIL before that code is written.
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 

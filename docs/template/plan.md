@@ -319,7 +319,7 @@ three problems, each fixed with a failing test first, plus a new guard:
 - **Bug:** `.specify/templates/tasks-template.md` was Spec Kit's stock
   template: "Tests are OPTIONAL - only include them if explicitly requested".
   That contradicts `CLAUDE.md` (one acceptance test per `AC-NNN`, failing
-  test first) and playbook play 09. Only the Step 5 prompt asked for test
+  test first) and playbook play 09. Only the README Step 5 prompt asked for test
   tasks. Reproduced first by `tests/template/test_tasks_template.py` (TPL-016).
 - **Fix:** a project override at
   `.specify/templates/overrides/tasks-template.md`, which Spec Kit's resolver
