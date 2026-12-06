@@ -214,14 +214,14 @@ writing it.
 
 ## Phase 7: Polish and docs (lane 5, after lanes 1–4)
 
-- [ ] T049 [P] Update `docs/template/GUIDE-MAP.md`:
+- [x] T049 [P] Update `docs/template/GUIDE-MAP.md`:
   - add rows for the drill (play 13), monitor → intent PR (play 14), issue → intent PR (play 1) and the indicators report (Gap 4);
   - remove "Part 8 Gap 4" and "Part 7 Step 7: DORA metrics" from "Left as prompts".
-- [ ] T050 [P] Update the trigger table in `README.md` (rollback-drill, issue-to-intent, indicators) and the plays table rows for plays 01, 13 and 14
-- [ ] T051 [P] Update `SETUP.md`: the new labels come from bootstrap; intent PRs open as drafts and "Ready for review" starts CI; the drill needs two staging releases
-- [ ] T052 [P] Check `NEXT.md` (no flags were added; note the four gaps closed) and skim the `LESSONS.md` headings for anything to add
+- [x] T050 [P] Update the trigger table in `README.md` (rollback-drill, issue-to-intent, indicators) and the plays table rows for plays 01, 13 and 14
+- [x] T051 [P] Update `SETUP.md`: the new labels come from bootstrap; intent PRs open as drafts and "Ready for review" starts CI; the drill needs two staging releases
+- [x] T052 [P] Check `NEXT.md` (no flags were added; note the four gaps closed) and skim the `LESSONS.md` headings for anything to add
 - [ ] T053 Run the local part of `specs/001-playbook-gaps/quickstart.md` and `make test`. Then run the `verifier` subagent on the branch before opening the PR.
-- [ ] T054 In the last PR, set `**Status**: Done` in `specs/001-playbook-gaps/spec.md` once all 16 `test_ac_*` files exist and `make acceptance` passes
+- [x] T054 In the last PR, set `**Status**: Done` in `specs/001-playbook-gaps/spec.md` once all 16 `test_ac_*` files exist and `make acceptance` passes
 - [ ] T055 **After merge, with the maintainer**: run quickstart.md's GitHub steps 2–7. In step 4, check from the run log whether Claude drafted the intent or the fallback did (research R2). Record the result in `specs/001-playbook-gaps/research.md` R2 and in the plan's "Changes during implementation" section, in a small follow-up PR.
 
 ---

@@ -101,7 +101,8 @@ scripts/bootstrap.sh "$NAME"
 
 It renames the `app` package to your name, installs dependencies and
 pre-commit hooks, runs `make test`, and applies the GitHub settings a
-template can't copy: the `ui-approved` label, a `main` ruleset (PR required;
+template can't copy: the `ui-approved`, `intent`, `indicators`, `drill` and
+`monitor` labels, a `main` ruleset (PR required;
 checks `lint`, `unit`, `acceptance`, `security`, `ui-review`; no force pushes
 or deletion), Dependabot alerts, and CodeQL on public repos. Re-running it is
 safe. On a private repo on GitHub Free it skips the ruleset and says why.
@@ -141,6 +142,19 @@ failing. Check it's there:
 ```bash
 gh secret list | grep CLAUDE_CODE_OAUTH_TOKEN
 ```
+
+The monitor and `issue-to-intent.yml` open intent PRs with the workflow's own
+token, so allow that once (Settings → Actions → General → "Allow GitHub
+Actions to create and approve pull requests"):
+
+```bash
+gh api -X PUT "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/actions/permissions/workflow" \
+  -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
+```
+
+Intent PRs open as **drafts**, and draft PRs need a public repo or a paid
+plan. A PR opened with the workflow token starts no CI by itself: read the
+intent, then click **Ready for review** to start CI.
 
 ## 4. Semgrep token (optional)
 
@@ -258,7 +272,10 @@ On a private repo on GitHub Free, production can't have a required reviewer,
 so your tag push is the only release gate.
 
 Rehearse a release and a rollback once
-([README Part D](README.md#part-d-everyday-commands)), then add the
+([README Part D](README.md#part-d-everyday-commands)). The Saturday
+`rollback-drill.yml` needs two releases on staging before it does anything
+(it skips with a notice until then): deploy two tags with `deploy-staging.yml`.
+Then add the
 **Actions: read and write** permission to Claude's App (or the shared one) so its
 `deploy` tools (`.mcp.json`) can start staging deploys and ask you before a
 production rollback.
@@ -275,7 +292,7 @@ production.
 ```bash
 make test                                   # lint, unit, acceptance: all green
 gh secret list                              # CLAUDE_CODE_OAUTH_TOKEN (+ SEMGREP_APP_TOKEN)
-gh label list | grep ui-approved
+gh label list | grep -E 'ui-approved|intent|indicators|drill|monitor'
 gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets" -q '.[].name'
 scripts/setup.sh --check                    # the same checks, as a summary
 ```
