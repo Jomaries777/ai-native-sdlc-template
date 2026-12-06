@@ -66,6 +66,12 @@ Intent: [intent.md](intent.md)
   unknown status fails. It passes when there are no specs.
 - **TPL-015** `write-intent` and `spec-policy` skills exist in
   `.agents/skills/` and are reachable from `.claude/skills/` (symlinks).
+- **TPL-016** The tasks template Spec Kit resolves for `/speckit-tasks` is the
+  project override `.specify/templates/overrides/tasks-template.md`. It makes
+  tests required (no "OPTIONAL" or "if requested" wording): one
+  `tests/acceptance/test_ac_NNN_*.py` task per `AC-NNN`, marked
+  `@pytest.mark.acceptance`, plus `tests/unit/` tasks, each written first and
+  failing before the code.
 
 ### Gates and pipeline (Parts 3, 7, 8)
 - **TPL-020** `ci.yml` has jobs `lint` → (`unit`, `security`) → `acceptance`,
