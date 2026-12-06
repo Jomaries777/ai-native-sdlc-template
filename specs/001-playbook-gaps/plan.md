@@ -318,6 +318,15 @@ the code that drifts from this plan.
   `indicators.yml`, AC-013 and AC-014. Until 4c every run is a dry run, and the notes
   above on publishing, the workflow and the gh rows describe 4b and 4c.
 ### Lane 5
+- Also touched, outside the lane's file list: `data-model.md` (`window_end` is the
+  most recent Friday, as lane 4 noted) and `quickstart.md` step 1 (bootstrap now
+  creates `drill` and `monitor` too).
+- SETUP.md step 3 adds the "Allow GitHub Actions to create and approve pull
+  requests" setting the intent PRs need; bootstrap does not set it.
+- GUIDE-MAP keeps a narrowed Part 7 Step 7 row in "Left as prompts" (lead time,
+  change-failure rate, time to restore): the report has deploy counts only.
+- LESSONS.md: nothing added. No incident happened; the reviews' lessons are in this
+  plan's lane notes.
 
 ## Complexity Tracking
 
