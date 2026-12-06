@@ -39,7 +39,7 @@ jobs:
       - name: Draft without Claude
         if: steps.issue.outputs.skip == 'false' && env.HAS_TOKEN != 'true'
         run: echo "::notice::CLAUDE_CODE_OAUTH_TOKEN is not set. Filling the intent template without AI."
-      - uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+      - uses: anthropics/claude-code-action@79726e053e92242dd7646f03bbe761ca2a2a6aa6 # v1.0.293
         if: steps.issue.outputs.skip == 'false' && env.HAS_TOKEN == 'true'
         continue-on-error: true   # any failure (e.g. no id-token) -> the template fill below
         timeout-minutes: 5        # a stuck run still leaves time for the fill
