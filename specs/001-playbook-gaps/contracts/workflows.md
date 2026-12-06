@@ -13,7 +13,8 @@ Guard tests in `tests/template/test_workflows.py` assert every line marked ✓.
 ## issue-to-intent.yml (new)
 - ✓ `on: issues: types: [labeled]`; job `if: github.event.label.name == 'intent'`
 - ✓ job `draft` permissions are `{contents: read, issues: read}`; no `id-token`
-- ✓ job `draft`'s Claude step: `HAS_TOKEN` pattern (TPL-021), `--allowedTools` limited to `Read,Write(intents/**),Edit(intents/**)`, no `Bash`, `continue-on-error: true`
+- ✓ job `draft`'s Claude step: `HAS_TOKEN` pattern (TPL-021), `--allowedTools` limited to `Read` of the issue file, the write-intent skill and `intents/**` plus `Write(intents/**),Edit(intents/**)`, `--setting-sources user --strict-mcp-config`, no `Bash`, `continue-on-error: true`, `timeout-minutes: 5`; no `GH_TOKEN` in its environment
+- ✓ job `draft` has a `check` step between Claude and `fill` that discards any draft `publish` would refuse
 - ✓ job `draft` has a `fill` step that runs when `intents/<slug>.md` is missing (no token, or Claude failed)
 - ✓ job `publish`: `needs: draft`, permissions `{contents: write, pull-requests: write, issues: write}`, no `claude-code-action` step
 - ✓ no `${{ github.event.issue.* }}` or `${{ github.event.label.* }}` inside `run:`; the number and actor pass via `env`

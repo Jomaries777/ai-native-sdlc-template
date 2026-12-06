@@ -54,9 +54,19 @@ HEADINGS = (
 MENTION_RE = re.compile(r"(?<!\w)@(?=[A-Za-z0-9])")  # `@name`, but not `a@b.com`
 SAFE_AT = "\uff20"  # full-width at sign: reads the same, never a mention, same length
 REDACTED = "[…]"
+SECRET_RE = re.compile(  # tokens a hijacked drafter could have read (lane 3 review H1)
+    r"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-ant-[A-Za-z0-9_-]{20,})"
+    # a private key: the whole block, or everything after BEGIN if it is cut off
+    r"|(?s:-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z))"
+)
 API = "repos/{owner}/{repo}"  # gh fills these from GH_REPO or the checkout
 
 Kind = Literal["issue", "monitor"]
+
+
+def redact_secrets(text: str) -> str:
+    """Replace anything shaped like a token or private key (an issue may quote a leak)."""
+    return SECRET_RE.sub("[redacted secret]", text)
 
 
 def clean_title(text: str) -> str:
@@ -115,7 +125,7 @@ def slug_has_author(slug: str, author: str | None) -> bool:
 
 def slug_for(source: IntentSource) -> str:
     fallback = slugify(f"{source.kind}-{source.ref}", "intent")
-    slug = slugify(strip_author(source.title, source.author), fallback)
+    slug = slugify(redact_secrets(strip_author(source.title, source.author)), fallback)
     words = author_words(source.author)
     while slug_has_author(slug, source.author):
         slug = re.sub(rf"(?:^|-){re.escape(words)}(?=-|$)", "", slug).strip("-")
@@ -197,6 +207,8 @@ def validate(paths: Sequence[str], slug: str, content: str, source: IntentSource
         raise ValueError("the author's login is still in the intent")
     if MENTION_RE.search(content):
         raise ValueError("a live @mention is still in the intent")
+    if SECRET_RE.search(content):
+        raise ValueError("the intent holds something shaped like a secret (token or key)")
 
 
 def pr_body(path: str, source: IntentSource) -> str:
@@ -268,7 +280,7 @@ def open_or_update_intent_pr(
     branch, path = branch_for(source), f"intents/{slug}.md"
     text = finalize(content, source)
     validate([path], slug, text, source)
-    title = defuse_mentions(strip_author(source.title, source.author)) or slug
+    title = redact_secrets(defuse_mentions(strip_author(source.title, source.author))) or slug
 
     existing = open_pr_url(branch, runner)
     if existing:

@@ -29,7 +29,8 @@ def scenario(
     ours = {"number": 8, "html_url": PR_URL, "head": {"repo": {"full_name": "me/demo"}},
             "base": {"repo": {"full_name": "me/demo"}}}  # fmt: skip
     open_prs = [ours] if pr_open else []
-    issues = [{"number": 7, "title": ISSUE_TITLE, "url": ISSUE_URL}] if issue_open else []
+    issue = {"number": 7, "title": ISSUE_TITLE, "url": ISSUE_URL, "labels": [{"name": "monitor"}]}
+    issues = [issue] if issue_open else []
     return [
         {"match": ["run", "list"], "stdout": ci_runs(recent_passes)},
         {"match": ["issue", "list"], "stdout": issues},

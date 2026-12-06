@@ -41,6 +41,7 @@ from intent_pr import GhOutputError, IntentSource, open_or_update_intent_pr, run
 
 ROOT = Path(__file__).resolve().parents[1]
 ISSUE_TITLE = "Monitor: CI pass rate dropped"
+ALERT_LABEL = "monitor"  # only a labelled issue is reused (gh_cli.find_or_open_issue)
 MIN_BASELINE = 10  # fewer baseline runs than this -> not enough data
 
 
@@ -150,10 +151,11 @@ def alert_body(result: Result, config: dict[str, Any], source: str) -> str:
     )
 
 
-def raise_alert(result: Result, config: dict[str, Any], runner: Runner = run) -> str:
-    """Alert issue, then intent PR, then link them. Return the PR URL ("" if none)."""
+def raise_alert(result: Result, config: dict[str, Any], runner: Runner = run) -> tuple[str, str]:
+    """Alert issue, then intent PR, then link them. Return (issue URL, PR URL or "")."""
     source = run_link()
-    outcome, issue_url = find_or_open_issue(ISSUE_TITLE, alert_body(result, config, source), runner)
+    body = alert_body(result, config, source)
+    outcome, issue_url = find_or_open_issue(ISSUE_TITLE, body, runner, label=ALERT_LABEL)
     print(f"alert issue {outcome}: {issue_url}")
     today = datetime.now(UTC).date().isoformat()
     intent = IntentSource(
@@ -171,22 +173,22 @@ def raise_alert(result: Result, config: dict[str, Any], runner: Runner = run) ->
         print(f"::warning::could not open the intent PR: {detail.strip()}")
         note = f"Could not open the intent PR ({detail.strip()[:300]}). See {source}."
         runner(["gh", "issue", "comment", issue_url, "--body", note])
-        return ""
+        return issue_url, ""
     print(f"intent PR {pr}")
     if pr.startswith("skipped"):
-        return ""
+        return issue_url, ""
     verb, url = pr.split(" ", 1)
     if verb == "opened" or outcome == "opened":
         runner(["gh", "issue", "comment", issue_url, "--body", f"Intent PR: {url}"])
-    return url
+    return issue_url, url
 
 
-def write_outputs(result: Result, intent_pr: str, path: str | None) -> None:
+def write_outputs(result: Result, intent_pr: str, path: str | None, alert_issue: str = "") -> None:
     if not path:
         return
     with Path(path).open("a") as out:
         out.write(f"level={result.level}\nz={result.z:.2f}\nrunbook={result.runbook}\n")
-        out.write(f"intent_pr={intent_pr}\n")
+        out.write(f"intent_pr={intent_pr}\nalert_issue={alert_issue}\n")
 
 
 def main(argv: Sequence[str] | None = None, runner: Runner = run) -> int:
@@ -198,10 +200,10 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run) -> int:
     config = load_bands(args.bands)
     result = evaluate(fetch_outcomes(config, runner), config)
     print(f"{config['metric']}: level {result.level} ({result.action}): {result.reason}")
-    intent_pr = ""
+    alert_issue = intent_pr = ""
     if result.level >= 2 and not args.dry_run:
-        intent_pr = raise_alert(result, config, runner)
-    write_outputs(result, intent_pr, os.environ.get("GITHUB_OUTPUT"))
+        alert_issue, intent_pr = raise_alert(result, config, runner)
+    write_outputs(result, intent_pr, os.environ.get("GITHUB_OUTPUT"), alert_issue)
     return 0
 
 
