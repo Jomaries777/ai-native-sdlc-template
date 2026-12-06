@@ -141,6 +141,7 @@ def test_tpl_025_two_sigma_opens_intent_pr_and_alert(
     assert comment[3] == ISSUE_URL and PR_URL in comment[comment.index("--body") + 1]
     assert "level=2\n" in output.read_text()
     assert f"intent_pr={PR_URL}\n" in output.read_text()
+    assert f"alert_issue={ISSUE_URL}\n" in output.read_text()  # the 3 sigma prompt uses it
 
 
 def test_intent_draft_follows_the_write_intent_template() -> None:
@@ -160,13 +161,35 @@ def test_intent_draft_follows_the_write_intent_template() -> None:
 
 def test_existing_issue_and_pr_are_not_duplicated() -> None:
     runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(0, 30)]
-    issues: list[dict[str, object]] = [{"number": 7, "title": detect.ISSUE_TITLE, "url": ISSUE_URL}]
+    issues: list[dict[str, object]] = [
+        {
+            "number": 7,
+            "title": detect.ISSUE_TITLE,
+            "url": ISSUE_URL,
+            "labels": [{"name": "monitor"}],
+        }
+    ]
     gh = FakeGh(runs, issues, open_prs=[{"number": 8, "url": PR_URL}])
     assert detect.main([], runner=gh) == 0
     assert gh.created() == []
     assert gh.named("pr", "create") == []
     assert len(gh.named("pr", "comment")) == 1
     assert gh.named("issue", "comment") == []
+
+
+def test_strangers_issue_with_the_alert_title_is_ignored() -> None:
+    """Anyone can open an issue titled like the alert; only a `monitor`-labelled one is reused."""
+    runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(0, 30)]
+    stranger: list[dict[str, object]] = [
+        {"number": 9, "title": detect.ISSUE_TITLE, "url": "https://x/issues/9", "labels": []}
+    ]
+    gh = FakeGh(runs, stranger)
+    assert detect.main([], runner=gh) == 0
+    (listed,) = gh.named("issue", "list")
+    assert listed[listed.index("--label") + 1] == "monitor"
+    (created,) = gh.created()
+    assert created[created.index("--label") + 1] == "monitor"
+    assert all("issues/9" not in arg for call in gh.calls for arg in call)
 
 
 def test_intent_pr_failure_still_alerts(
@@ -183,6 +206,7 @@ def test_intent_pr_failure_still_alerts(
     assert "could not open" in comment[comment.index("--body") + 1].lower()
     assert "::warning::" in capsys.readouterr().out
     assert "intent_pr=\n" in output.read_text()
+    assert f"alert_issue={ISSUE_URL}\n" in output.read_text()
 
 
 def test_fork_pr_does_not_count_as_the_intent_pr() -> None:

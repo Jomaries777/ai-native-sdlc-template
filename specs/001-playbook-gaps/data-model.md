@@ -55,7 +55,7 @@ present; author login absent; `@mentions` defused.
 ## IndicatorsReport
 | Field | Type | Rule |
 |---|---|---|
-| window_end | date | The run date in UTC; the window is the previous 7 days (intent acceptance alone uses 4–8 weeks before `window_end`, and its label says so) |
+| window_end | date | `--end`, by default the most recent Friday before the run (UTC); the window is the Sat..Fri week ending on it (intent acceptance alone uses 4–8 weeks before `window_end`, and its label says so) |
 | rows | 6 × Row | Fixed order: Plan, Design, PR, CI, Deploy, Incident |
 
 Row: `name`, `values: list[(label, str)]`, `source: str`. Each value is a

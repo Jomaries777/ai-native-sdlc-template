@@ -153,9 +153,22 @@ the code that drifts from this plan.
 
 ### Lane 0
 - `scripts/gh_cli.py` API for later lanes: `run(cmd)`, `run_json(cmd, runner)`,
-  `find_or_open_issue(title, body, runner, labels=()) -> ("found"|"opened", url)`,
+  `find_or_open_issue(title, body, runner, *, label) -> ("found"|"opened", url)`,
   `close_issues_with_label(label, keep, runner) -> [closed numbers]`.
 - The fake `gh` accepts a non-string `stdout` in a rule and prints it as JSON.
+- After the lane 4 security review: `find_or_open_issue` matched on title alone, so
+  anyone could open an issue with the alert's title and have it reused. It now takes
+  a required `label`, lists with `--label` (not `--search in:title`), reuses an issue
+  only when it carries that label and the exact title, and opens new issues with the
+  label. Only people with triage access can add a label (an issue template that
+  applies `drill` or `indicators` would undo this; none exists). Callers in later
+  lanes must pass `label=` when they rebase: lane 2's `detect.py` (whose base copy
+  still matches on title alone) should use a `monitor` label and add it to
+  `bootstrap.py` `LABELS` in the same change. `make lint` runs mypy on `src` only,
+  so lane 2's tests catch a missing `label=` as a runtime `TypeError`, not mypy.
+- `bootstrap.py` also creates the `drill` label. Repos bootstrapped earlier need
+  `scripts/bootstrap.sh` re-run (or the label made by hand), or the alert's
+  `gh issue create --label drill` fails and the red run is the only signal.
 ### Lane 1
 - Added `tests/acceptance/drill_helpers.py` (shared fake-gh scenarios for AC-001…004);
   imported as `drill_helpers` because `tests/acceptance/` is not a package.
@@ -173,6 +186,8 @@ the code that drifts from this plan.
 - Known limit (not fixed): a human staging deploy started *during* a drill can be
   cancelled or overwritten (one pending run per concurrency group, R4); a job
   timeout raises no alert issue (the red run is the signal).
+- The alert issue carries the `drill` label (`ALERT_LABEL`); a stranger's open issue
+  with the same title but no label is ignored and a labelled alert is opened instead.
 ### Lane 2
 - `intent_pr.py` writes through the GitHub API (`gh api` git refs + contents, with
   gh's `{owner}/{repo}` placeholders) instead of `git push`: monitor.yml checks out
@@ -216,6 +231,15 @@ the code that drifts from this plan.
   and that a full-width at sign does not notify anyone.
 - Lane 3's workflow keeps its per-issue `concurrency` group (contracts/workflows.md),
   which covers relabel races the same way `concurrency: monitor` does here.
+- When the stack joined lane 2 with the lane 0 fix above: `detect.py` passes
+  `label=ALERT_LABEL` (`monitor`), so a stranger's open issue titled like the alert is
+  ignored, and `bootstrap.py` creates the `monitor` label. Repos bootstrapped earlier
+  need `scripts/bootstrap.sh` re-run, as for `drill`.
+- After the stack's review: `scripts/setup_project.py --check` counts the bootstrap as
+  done only when every `bootstrap.LABELS` label exists, so an older repo is told to
+  re-run it (the first alert after upgrading opens a new labelled issue; the old
+  unlabelled one is no longer reused). `detect.py` writes `alert_issue=<url>`, and
+  `monitor.yml`'s 3σ prompt names that issue instead of finding one by title.
 ### Lane 3
 - `issue_intent.py` gained a third subcommand, `collect` (contracts/cli.md): the
   draft job uploads every file `git status` reports (hidden and deleted ones too,
@@ -294,6 +318,15 @@ the code that drifts from this plan.
   `indicators.yml`, AC-013 and AC-014. Until 4c every run is a dry run, and the notes
   above on publishing, the workflow and the gh rows describe 4b and 4c.
 ### Lane 5
+- Also touched, outside the lane's file list: `data-model.md` (`window_end` is the
+  most recent Friday, as lane 4 noted) and `quickstart.md` step 1 (bootstrap now
+  creates `drill` and `monitor` too).
+- SETUP.md step 3 adds the "Allow GitHub Actions to create and approve pull
+  requests" setting the intent PRs need; bootstrap does not set it.
+- GUIDE-MAP keeps a narrowed Part 7 Step 7 row in "Left as prompts" (lead time,
+  change-failure rate, time to restore): the report has deploy counts only.
+- LESSONS.md: nothing added. No incident happened; the reviews' lessons are in this
+  plan's lane notes.
 
 ## Complexity Tracking
 

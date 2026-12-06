@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-05
 
-**Status**: Draft
+**Status**: Done
 
 **Input**: Approved intent [intent.md](intent.md): "Close the last four AI-native SDLC playbook gaps without OpenSDLC: weekly staging rollback drill, weekly indicators report with all rows filled, monitor finding → intent PR, issue labelled `intent` → intent PR."
 

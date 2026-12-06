@@ -67,7 +67,7 @@ def test_ac_015_plan_design_from_specs(
     first = indicators(repo, "--end", END, "--dry-run")
     assert first.returncode == 0, first.stderr
     rows = {name: row_values(cells[0]) for name, cells in parse_rows(first.stdout)}
-    assert tuple(rows) == ROWS[:2]  # the gh rows come in lane 4b
+    assert tuple(rows) == ROWS
     assert rows["Plan"] == ["2", "3.5", "50%"]
     assert rows["Design"] == ["1", "2.5", "3"]
     assert not [c for c in gh_calls(log) if c[:2] in (["issue", "create"], ["issue", "close"])]

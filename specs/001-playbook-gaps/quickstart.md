@@ -15,7 +15,7 @@ cells. A young repo shows `0` or `no activity` in most of them.
 ## On GitHub (after merge, maintainer)
 
 1. **Labels**: `uv run python scripts/bootstrap.py` (or re-run
-   bootstrap.sh) creates `intent` and `indicators`.
+   bootstrap.sh) creates `intent`, `indicators`, `drill` and `monitor`.
 2. **Drill, deploys off**: Actions → rollback-drill → Run. Expected: green,
    with the notice "skipped: deploys off". No issue opened.
 3. **Drill, deploys on**: deploy two tags to staging with

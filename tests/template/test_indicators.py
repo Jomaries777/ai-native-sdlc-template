@@ -1,4 +1,4 @@
-"""scripts/indicators.py: the Plan and Design rows (spec 001 US4, R5, data-model.md)."""
+"""scripts/indicators.py: the six-row weekly report (spec 001 US4, R5, data-model.md)."""
 
 import json
 import os
@@ -168,6 +168,17 @@ class Gh:
 
 def flag(cmd: Sequence[str], name: str) -> str | None:
     return cmd[cmd.index(name) + 1] if name in cmd else None
+
+
+def report_issue(
+    number: int, week_end: str, labels: Sequence[str] = ("indicators",)
+) -> dict[str, Any]:
+    return {
+        "number": number,
+        "title": f"Indicators: week ending {week_end}",
+        "url": f"{URL}{number}",
+        "labels": list(labels),
+    }
 
 
 @pytest.fixture
@@ -382,6 +393,135 @@ def test_plan_and_design_through_build_report(ind: ModuleType, repo: Path, tmp_p
     assert empty_rows["Design"] == ["0", "no activity", "0"]
 
 
+def test_pr_row(ind: ModuleType) -> None:
+    row = ind.pr_row(MERGED, [{"number": 1}, {"number": 2}])
+    assert (row.name, values(row)) == ("PR", ["3", "5.0", "2"])
+
+
+def test_ci_row(ind: ModuleType) -> None:
+    runs = [wf_run("success")] * 3 + [wf_run("failure"), wf_run("", status="in_progress")]
+    row = ind.ci_row(runs)
+    assert (row.name, values(row)) == ("CI", ["5", "75%"])  # rate over completed runs
+
+
+def test_deploy_row(ind: ModuleType) -> None:
+    releases = [wf_run("success"), wf_run("success"), wf_run("failure"), wf_run("", "queued")]
+    row = ind.deploy_row(releases, [wf_run("success"), wf_run("failure")], [wf_run("failure")])
+    # releases ok, releases failed, staging deploys, last drill run's conclusion
+    assert (row.name, values(row)) == ("Deploy", ["2", "1", "2", "failure"])
+
+
+def test_last_drill_queries_without_created_and_takes_newest_by_created_at(
+    ind: ModuleType, repo: Path
+) -> None:
+    drills = [
+        wf_run("failure", created="2026-11-29T00:00:00Z"),
+        wf_run("success", created="2026-12-05T00:00:00Z"),  # Saturday 00:00, given out of order
+    ]
+    gh = Gh({"run:rollback-drill.yml": drills})
+    rows = {row.name: row for row in ind.build_report(END, repo, gh).rows}
+    (drill_cmd,) = [
+        c for c in gh.made("gh", "run", "list") if flag(c, "--workflow") == "rollback-drill.yml"
+    ]
+    assert "--created" not in drill_cmd
+    assert values(rows["Deploy"]) == ["0", "0", "0", "success"]
+
+
+@pytest.mark.parametrize("stamp", ["2026-11-27T23:59:59Z", "2026-12-05T00:00:00Z"])
+def test_window_boundaries_exclude_outside_events_in_git_and_gh(
+    ind: ModuleType, repo: Path, stamp: str
+) -> None:
+    commit(repo, "2026-11-01", {"specs/001-base/spec.md": "s\n", "specs/001-base/tasks.md": "t\n"})
+    commit(
+        repo,
+        stamp,
+        {
+            "intents/out.md": "# out\n",
+            "specs/002-out/spec.md": "s\n",
+            "specs/001-base/spec.md": "s2\n",
+        },
+    )
+    gh = Gh(
+        {
+            "pr:merged": [
+                {
+                    "createdAt": "2026-11-27T20:00:00Z",
+                    "mergedAt": stamp,
+                    "files": [{"path": "intents/out.md"}],
+                }
+            ],
+            "run:ci.yml": [wf_run("success", created=stamp)],
+            "run:release.yml": [wf_run("success", created=stamp), wf_run("failure", created=stamp)],
+            "run:deploy-staging.yml": [wf_run("success", created=stamp)],
+            "run:rollback.yml": [
+                wf_run("success", title="rollback production v1.0.0", created=stamp)
+            ],
+            "issues:all": [
+                {"number": 1, "title": "Monitor: alert", "state": "OPEN", "createdAt": stamp},
+                {"number": 2, "title": "Drill: failed", "state": "OPEN", "createdAt": stamp},
+            ],
+        }
+    )
+    rows = {row.name: values(row) for row in ind.build_report(END, repo, gh).rows}
+    assert rows == {
+        "Plan": ["0", "no activity", "no activity"],
+        "Design": ["0", "no activity", "0"],
+        "PR": ["0", "no activity", "0"],
+        "CI": ["0", "no activity"],
+        "Deploy": ["0", "0", "0", "no activity"],
+        "Incident": ["0", "0", "0"],
+    }
+
+
+def test_incident_row(ind: ModuleType) -> None:
+    issues = [{"title": "Monitor: CI pass rate dropped"}, {"title": "Monitor: p95 latency"},
+              {"title": "Drill: staging rollback failed"},
+              {"title": "Indicators: week ending 2026-11-28"}]  # fmt: skip
+    rollbacks = [wf_run("success", title="rollback production v1.0.0"),
+                 wf_run("success", title="rollback staging v1.0.0"),
+                 wf_run("success", title="rollback staging v1.0.0 drill 5-1-back")]  # fmt: skip
+    row = ind.incident_row(issues, rollbacks)
+    # monitor alerts opened, drill alerts opened, production rollbacks
+    assert (row.name, values(row)) == ("Incident", ["2", "1", "1"])
+
+
+def test_unavailable_sources_say_so(ind: ModuleType) -> None:
+    na = "unavailable"
+    assert values(ind.plan_row(None, None, END)) == [na] * 3
+    assert values(ind.plan_row(ind.SpecsHistory(), None, END)) == ["0", na, "no activity"]
+    assert values(ind.design_row(None, END)) == [na] * 3
+    assert values(ind.pr_row(None, None)) == [na] * 3
+    assert values(ind.pr_row([], None)) == ["0", "no activity", na]
+    assert values(ind.ci_row(None)) == [na] * 2
+    assert values(ind.deploy_row(None, None, None)) == [na] * 4
+    assert values(ind.incident_row(None, None)) == [na] * 3
+
+
+def test_empty_week_has_no_blank_values(ind: ModuleType, repo: Path) -> None:
+    """AC-014 at unit level: an idle week gives 0 or 'no activity', never a blank."""
+    report = ind.build_report(END, repo, Gh())
+    assert report.window_end == END
+    assert [row.name for row in report.rows] == ROWS
+    for row in report.rows:
+        assert row.source
+        assert set(values(row)) <= {"0", "no activity"}, row
+
+
+@pytest.mark.parametrize(
+    "gh",
+    [Gh(failing=[("gh", "run", "list")]), Gh({"run:ci.yml": "not json"})],
+    ids=["gh-error", "odd-output"],
+)
+def test_failing_source_marks_its_values_only(
+    ind: ModuleType, repo: Path, summary: Path, gh: Gh
+) -> None:
+    rows = {row.name: row for row in ind.build_report(END, repo, gh).rows}
+    assert values(rows["CI"]) == ["unavailable"] * 2
+    assert "unavailable" not in values(rows["Plan"]) + values(rows["PR"])
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0  # still published
+    assert len(gh.made("gh", "issue", "create")) == 1
+
+
 @pytest.mark.parametrize("subcmd", ["status", "log"])
 def test_git_failure_marks_history_values_unavailable_only(
     ind: ModuleType, repo: Path, summary: Path, subcmd: str
@@ -390,7 +530,68 @@ def test_git_failure_marks_history_values_unavailable_only(
     rows = {row.name: values(row) for row in ind.build_report(END, repo, gh).rows}
     assert rows["Plan"] == ["unavailable", "3.5", "unavailable"]
     assert rows["Design"] == ["unavailable"] * 3
+    for name in ("PR", "CI", "Deploy", "Incident"):
+        assert "unavailable" not in rows[name]
     assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    assert len(gh.made("gh", "issue", "create")) == 1
+
+
+@pytest.mark.parametrize(
+    ("data", "bad_slots"),
+    [
+        (
+            {
+                "pr:merged": [
+                    {
+                        "createdAt": "2026-12-01T00:00:00Z",
+                        "mergedAt": "2026-12-01T01:00:00Z",
+                        "files": 5,
+                    }
+                ]
+            },
+            {("Plan", 1), ("PR", 0), ("PR", 1)},
+        ),
+        ({"pr:open": [{"number": "five"}]}, {("PR", 2)}),
+        ({"run:ci.yml": [{**wf_run("success"), "conclusion": []}]}, {("CI", 0), ("CI", 1)}),
+        (
+            {"run:release.yml": [{**wf_run("success"), "conclusion": []}]},
+            {("Deploy", 0), ("Deploy", 1)},
+        ),
+        (
+            {"run:rollback-drill.yml": [{**wf_run("success"), "conclusion": []}]},
+            {("Deploy", 3)},
+        ),
+        ({"run:rollback.yml": [{**wf_run("success"), "displayTitle": 5}]}, {("Incident", 2)}),
+        (
+            {
+                "issues:all": [
+                    {"number": 1, "title": [], "state": "OPEN", "createdAt": "2026-12-01T00:00:00Z"}
+                ]
+            },
+            {("Incident", 0), ("Incident", 1)},
+        ),
+    ],
+    ids=[
+        "pr-files-int",
+        "open-pr-number-str",
+        "ci-conclusion-list",
+        "release-conclusion-list",
+        "drill-conclusion-list",
+        "rollback-title-int",
+        "issue-title-list",
+    ],
+)
+def test_wrong_field_types_mark_source_unavailable(
+    ind: ModuleType, repo: Path, data: Mapping[str, Any], bad_slots: set[tuple[str, int]]
+) -> None:
+    report = ind.build_report(END, repo, Gh(data))
+    actual = {
+        (row.name, idx)
+        for row in report.rows
+        for idx, (_, val) in enumerate(row.values)
+        if val == "unavailable"
+    }
+    assert actual == bad_slots
 
 
 # --- markdown and main -------------------------------------------------------------------
@@ -410,3 +611,127 @@ def test_render_markdown_table(ind: ModuleType, monkeypatch: pytest.MonkeyPatch)
     assert ind.render(ind.IndicatorsReport(END, [])).startswith(
         "# Indicators: 2026-01-03 .. 2026-01-09 (UTC)\n"
     )
+
+
+def test_dry_run_prints_and_summarises_without_touching_issues(
+    ind: ModuleType, repo: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh = Gh()
+    assert ind.main(["--end", "2026-12-04", "--dry-run"], runner=gh, repo=repo) == 0
+    out = capsys.readouterr().out
+    assert all(f"| {name} |" in out for name in ROWS)
+    assert "| CI |" in summary.read_text()
+    assert not [c for c in gh.calls if c[:2] == ["gh", "issue"] and c[2] != "list"]
+    # every gh source except rollback-drill.yml is limited to the week
+    (merged,) = [c for c in gh.made("gh", "pr", "list") if flag(c, "--state") == "merged"]
+    assert f"merged:{WEEK}" in (flag(merged, "--search") or "")
+    (ci,) = [c for c in gh.made("gh", "run", "list") if flag(c, "--workflow") == "ci.yml"]
+    assert (flag(ci, "--branch"), flag(ci, "--created")) == ("main", WEEK)
+    (drill,) = [
+        c for c in gh.made("gh", "run", "list") if flag(c, "--workflow") == "rollback-drill.yml"
+    ]
+    assert flag(drill, "--created") is None
+    (issues,) = [c for c in gh.made("gh", "issue", "list") if flag(c, "--state") == "all"]
+    assert f"created:{WEEK}" in (flag(issues, "--search") or "")
+    workflows = {flag(c, "--workflow") for c in gh.made("gh", "run", "list")}
+    assert workflows == {"ci.yml", "release.yml", "deploy-staging.yml", "rollback-drill.yml",
+                         "rollback.yml"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("today", "rerun"),
+    [((2026, 12, 5), False), ((2026, 12, 6), True), ((2026, 12, 9), False)],
+    ids=["sat-create", "sun-rerun-edit", "wed-create"],
+)
+def test_default_end_publishes_friday_week_and_sunday_rerun_edits(
+    ind: ModuleType,
+    repo: Path,
+    summary: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    today: tuple[int, int, int],
+    rerun: bool,
+) -> None:
+    _freeze_utc(monkeypatch, ind, *today)
+    gh = Gh({"issues:open": [report_issue(9, "2026-12-04")] if rerun else []})
+    assert ind.main([], runner=gh, repo=repo) == 0
+    markdown = capsys.readouterr().out
+    expected_title = "Indicators: week ending 2026-12-04"
+    if rerun:
+        assert gh.made("gh", "issue", "create") == []
+        assert gh.made("gh", "issue", "edit") == [["gh", "issue", "edit", "9", "--body", markdown]]
+        assert gh.made("gh", "issue", "close") == []
+    else:
+        (create,) = gh.made("gh", "issue", "create")
+        assert flag(create, "--title") == expected_title
+        assert gh.made("gh", "issue", "edit") == []
+
+
+@pytest.mark.parametrize("rerun", [False, True], ids=["new-week", "same-week-rerun"])
+def test_publishes_one_issue_and_closes_older_ones(
+    ind: ModuleType, repo: Path, summary: Path, rerun: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    open_issues = [report_issue(3, "2026-11-27")] + ([report_issue(9, "2026-12-04")] * rerun)
+    gh = Gh({"issues:open": open_issues})
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    markdown = capsys.readouterr().out
+    creates = gh.made("gh", "issue", "create")
+    assert len(creates) == (0 if rerun else 1)
+    for create in creates:
+        assert flag(create, "--title") == "Indicators: week ending 2026-12-04"
+        assert flag(create, "--label") == "indicators"
+        assert flag(create, "--body") == markdown
+    edits = gh.made("gh", "issue", "edit")
+    assert edits == ([["gh", "issue", "edit", "9", "--body", markdown]] if rerun else [])
+    assert gh.made("gh", "issue", "close") == [["gh", "issue", "close", "3"]]
+
+
+def test_create_without_issue_number_warns_and_skips_closing(
+    ind: ModuleType, repo: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh = Gh(
+        {
+            "issues:open": [report_issue(3, "2026-11-27")],
+            "issue:create": "Creating issue in me/demo\n",
+        }
+    )
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    assert "::warning::" in capsys.readouterr().out
+    assert gh.made("gh", "issue", "close") == []
+
+
+def test_unlabelled_open_issue_with_matching_title_is_ignored(
+    ind: ModuleType, repo: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh = Gh(
+        {
+            "issues:open": [
+                report_issue(3, "2026-11-27"),
+                report_issue(6, "2026-12-04", labels=()),
+            ]
+        }
+    )
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    markdown = capsys.readouterr().out
+    open_lists = [c for c in gh.made("gh", "issue", "list") if flag(c, "--state") == "open"]
+    assert open_lists and all(flag(c, "--label") == "indicators" for c in open_lists)
+    assert gh.made("gh", "issue", "edit") == []
+    (create,) = gh.made("gh", "issue", "create")
+    assert flag(create, "--title") == "Indicators: week ending 2026-12-04"
+    assert flag(create, "--label") == "indicators"
+    assert flag(create, "--body") == markdown
+    assert gh.made("gh", "issue", "close") == [["gh", "issue", "close", "3"]]
+    assert f"issue_url={URL}9\n" in (summary.parent / "out").read_text()
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    ["https://github.com/me/demo/pull/9\n", "issue 9\n", f"{URL}9/files\n"],
+)
+def test_issue_num_re_requires_issues_path(
+    ind: ModuleType, repo: Path, summary: Path, bad_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh = Gh({"issues:open": [report_issue(3, "2026-11-27")], "issue:create": bad_url})
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    assert "::warning::" in capsys.readouterr().out
+    assert gh.made("gh", "issue", "close") == []

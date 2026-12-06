@@ -39,6 +39,7 @@ TARGET = "staging"  # DrillResult.target: the drill never takes a target as inpu
 TAG = re.compile(r"^v\d+\.\d+\.\d+(-rc\d+)?$")  # StagingRelease.tag
 TITLE = re.compile(r"^(?:deploy-staging|rollback staging) (\S+)$")
 ALERT_TITLE = "Drill: staging rollback failed"
+ALERT_LABEL = "drill"  # created by bootstrap.py; only triagers can add it
 POLL_SECONDS = 10.0
 POLL_LIMIT = 120.0  # wait up to 2 minutes for a dispatched run to appear
 HISTORY_LIMIT = 50
@@ -241,7 +242,7 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run, sleep: Sleep =
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     drill_url = f"{server}/{repo}/actions/runs/{args.run_id}"
     body = alert_body(result, plan, drill_url)
-    outcome, url = find_or_open_issue(ALERT_TITLE, body, runner)
+    outcome, url = find_or_open_issue(ALERT_TITLE, body, runner, label=ALERT_LABEL)
     if outcome == "found":  # still open from an earlier week: add this week's links
         runner(["gh", "issue", "comment", url, "--body", body])
     print(f"Alert {outcome}: {url}")
