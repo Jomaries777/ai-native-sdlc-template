@@ -4,8 +4,8 @@
 
 Builds the six-row weekly report (Plan, Design, PR, CI, Deploy, Incident) for the
 7 UTC days ending on `--end` inclusive (default: most recent Friday before the run,
-UTC) and writes the markdown table to stdout and `$GITHUB_STEP_SUMMARY`. Publishing
-the `indicators` issue comes in a later change, so for now every run is a dry run.
+UTC), writes the markdown table to stdout and `$GITHUB_STEP_SUMMARY`, and (unless
+`--dry-run`) opens or updates this week's `indicators` issue while closing older ones.
 Failing sources become `unavailable` and exit 0.
 """
 
@@ -21,10 +21,11 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from gh_cli import Runner, run, run_json
+from gh_cli import Runner, close_issues_with_label, run, run_json
 
-IDLE, NA, LIMIT = "no activity", "unavailable", 200
+LABEL, IDLE, NA, LIMIT = "indicators", "no activity", "unavailable", 200
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ISSUE_NUM_RE = re.compile(r"/issues/(\d+)\s*$")
 JsonList = Sequence[Mapping[str, Any]] | None
 
 
@@ -419,6 +420,38 @@ def _write_env_file(var: str, text: str) -> None:
             handle.write(text)
 
 
+def _publish_report(title: str, markdown: str, runner: Runner) -> str:
+    existing = run_json(
+        ["gh", "issue", "list", "--state", "open", "--label", LABEL, "--json", "number,title,url"],
+        runner,
+    )
+    items = existing if isinstance(existing, list) else []
+    found = next(
+        (
+            i
+            for i in items
+            if isinstance(i, Mapping)
+            and i.get("title") == title
+            and _is_int(i.get("number"))
+            and isinstance(i.get("url"), str)
+        ),
+        None,
+    )
+    if found is not None:
+        num = int(found["number"])
+        runner(["gh", "issue", "edit", str(num), "--body", markdown])
+        close_issues_with_label(LABEL, num, runner)
+        return str(found["url"])
+    cmd = ["gh", "issue", "create", "--title", title, "--body", markdown, "--label", LABEL]
+    url = runner(cmd).strip()
+    match = ISSUE_NUM_RE.search(url)
+    if match is None:
+        print(f"::warning::could not parse issue number from {url!r}; skipping close")
+    else:
+        close_issues_with_label(LABEL, int(match.group(1)), runner)
+    return url
+
+
 def main(argv: Sequence[str] | None = None, runner: Runner = run, repo: Path | None = None) -> int:
     """Run `indicators.py` CLI. Example: ``main(['--dry-run'], runner=lambda _: '[]')``."""
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
@@ -433,6 +466,9 @@ def main(argv: Sequence[str] | None = None, runner: Runner = run, repo: Path | N
     _write_env_file("GITHUB_STEP_SUMMARY", markdown)
 
     outputs = f"window_end={args.end.isoformat()}\n"
+    if not args.dry_run:
+        title = f"Indicators: week ending {args.end.isoformat()}"
+        outputs += f"issue_url={_publish_report(title, markdown, runner)}\n"
     _write_env_file("GITHUB_OUTPUT", outputs)
     return 0
 

@@ -91,7 +91,7 @@ Here is where each play lives in this template (the play summaries are ours):
 
 | Stage | Play: what it covers | In this template |
 | --- | --- | --- |
-| Plan | 01 Capture the intent | `write-intent` skill writes `intents/<slug>.md`; you correct it before it's committed |
+| Plan | 01 Capture the intent | `write-intent` skill writes `intents/<slug>.md`; you correct it before it's committed. Or label an issue `intent` and `issue-to-intent.yml` opens a draft intent PR |
 | Design | 02 Spec from the intent | Spec Kit `/speckit-specify` and `/speckit-clarify`, the `spec-policy` skill, an ID and test for every acceptance criterion, at least one `[abuse]` case, UI mocks, and `intent-to-spec.yml` |
 | Build | 03 Plan before code | `/speckit-plan` with rejected alternatives, Claude's plan-mode review, and a pre-commit hook that keeps `plan.md` in sync with the code |
 | Build | 04 Auto mode once guardrails hold | Turn it on once the hooks and checks below are green |
@@ -103,8 +103,8 @@ Here is where each play lives in this template (the play summaries are ours):
 | Test | 10 Evals | `evals/` (four security evals to start, plus the task evals you add) run by `evals.yml` weekly and whenever agent config changes |
 | Deploy | 11 AI code review | `claude-review.yml` reviews every PR against `REVIEW.md`; comment `@claude` on a PR and the Claude GitHub app pushes a fix |
 | Deploy | 12 Approvals that explain themselves | Every hook block says why and what to do instead; the `main` ruleset requires a PR and green checks |
-| Deploy | 13 Agents in the pipeline | Read-only CI triage, agent changes only as PRs, deploy and rollback as MCP tools, tag-only releases that build once, smoke-test, roll back, and respect a release window |
-| Maintain | 14 Monitoring | `monitor.yml`, `scripts/detect.py` and `bands.yaml`: 1σ logs, 2σ opens an intent issue, 3σ runs a runbook from `runbooks/` |
+| Deploy | 13 Agents in the pipeline | Read-only CI triage, agent changes only as PRs, deploy and rollback as MCP tools, tag-only releases that build once, smoke-test, roll back, and respect a release window, and a weekly staging rollback drill (`rollback-drill.yml`) |
+| Maintain | 14 Monitoring | `monitor.yml`, `scripts/detect.py` and `bands.yaml`: 1σ logs, 2σ opens an alert issue and a draft intent PR, 3σ runs a runbook from `runbooks/`. `indicators.yml` posts a weekly report |
 | Maintain | 15 Security scanning | `make security` (pip-audit, bandit, Semgrep), CodeQL on public repos, Dependabot, security evals, optional Aikido on staging |
 | Maintain | 16 Incidents and lessons | `LESSONS.md` post-mortems, an eval for every incident, and CI triage comments |
 
@@ -706,8 +706,11 @@ What runs without you:
 | PR touching UI | `ui-review.yml` | Fails until you add `ui-approved` |
 | CI fails on main, or twice on a PR | `ci-triage.yml` | Claude comments the likely cause |
 | Intent merged to main | `intent-to-spec.yml` | Claude opens a spec PR |
+| Issue labelled `intent` | `issue-to-intent.yml` | Drafts `intents/<slug>.md` and opens a draft intent PR |
 | Tag `v*` | `release.yml` | Build once, smoke test, release, deploy |
-| Daily | `monitor.yml` | CI pass-rate check; issue at 2σ, runbook at 3σ |
+| Daily | `monitor.yml` | CI pass-rate check; alert issue and draft intent PR at 2σ, runbook at 3σ |
+| Saturdays | `rollback-drill.yml` | Rolls staging back one release, checks it, returns it; `drill` issue on failure |
+| Saturdays | `indicators.yml` | Weekly `indicators` issue: Plan, Design, PR, CI, Deploy, Incident |
 | Mondays | `evals.yml`, `ci.yml` | Evals; security against the latest dependencies |
 | Fridays | Dependabot | Update PRs for packages and pinned actions |
 

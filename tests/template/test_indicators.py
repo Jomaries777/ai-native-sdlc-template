@@ -170,6 +170,17 @@ def flag(cmd: Sequence[str], name: str) -> str | None:
     return cmd[cmd.index(name) + 1] if name in cmd else None
 
 
+def report_issue(
+    number: int, week_end: str, labels: Sequence[str] = ("indicators",)
+) -> dict[str, Any]:
+    return {
+        "number": number,
+        "title": f"Indicators: week ending {week_end}",
+        "url": f"{URL}{number}",
+        "labels": list(labels),
+    }
+
+
 @pytest.fixture
 def summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
@@ -507,7 +518,8 @@ def test_failing_source_marks_its_values_only(
     rows = {row.name: row for row in ind.build_report(END, repo, gh).rows}
     assert values(rows["CI"]) == ["unavailable"] * 2
     assert "unavailable" not in values(rows["Plan"]) + values(rows["PR"])
-    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0  # still published
+    assert len(gh.made("gh", "issue", "create")) == 1
 
 
 @pytest.mark.parametrize("subcmd", ["status", "log"])
@@ -521,6 +533,7 @@ def test_git_failure_marks_history_values_unavailable_only(
     for name in ("PR", "CI", "Deploy", "Incident"):
         assert "unavailable" not in rows[name]
     assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    assert len(gh.made("gh", "issue", "create")) == 1
 
 
 @pytest.mark.parametrize(
@@ -623,3 +636,102 @@ def test_dry_run_prints_and_summarises_without_touching_issues(
     workflows = {flag(c, "--workflow") for c in gh.made("gh", "run", "list")}
     assert workflows == {"ci.yml", "release.yml", "deploy-staging.yml", "rollback-drill.yml",
                          "rollback.yml"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("today", "rerun"),
+    [((2026, 12, 5), False), ((2026, 12, 6), True), ((2026, 12, 9), False)],
+    ids=["sat-create", "sun-rerun-edit", "wed-create"],
+)
+def test_default_end_publishes_friday_week_and_sunday_rerun_edits(
+    ind: ModuleType,
+    repo: Path,
+    summary: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    today: tuple[int, int, int],
+    rerun: bool,
+) -> None:
+    _freeze_utc(monkeypatch, ind, *today)
+    gh = Gh({"issues:open": [report_issue(9, "2026-12-04")] if rerun else []})
+    assert ind.main([], runner=gh, repo=repo) == 0
+    markdown = capsys.readouterr().out
+    expected_title = "Indicators: week ending 2026-12-04"
+    if rerun:
+        assert gh.made("gh", "issue", "create") == []
+        assert gh.made("gh", "issue", "edit") == [["gh", "issue", "edit", "9", "--body", markdown]]
+        assert gh.made("gh", "issue", "close") == []
+    else:
+        (create,) = gh.made("gh", "issue", "create")
+        assert flag(create, "--title") == expected_title
+        assert gh.made("gh", "issue", "edit") == []
+
+
+@pytest.mark.parametrize("rerun", [False, True], ids=["new-week", "same-week-rerun"])
+def test_publishes_one_issue_and_closes_older_ones(
+    ind: ModuleType, repo: Path, summary: Path, rerun: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    open_issues = [report_issue(3, "2026-11-27")] + ([report_issue(9, "2026-12-04")] * rerun)
+    gh = Gh({"issues:open": open_issues})
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    markdown = capsys.readouterr().out
+    creates = gh.made("gh", "issue", "create")
+    assert len(creates) == (0 if rerun else 1)
+    for create in creates:
+        assert flag(create, "--title") == "Indicators: week ending 2026-12-04"
+        assert flag(create, "--label") == "indicators"
+        assert flag(create, "--body") == markdown
+    edits = gh.made("gh", "issue", "edit")
+    assert edits == ([["gh", "issue", "edit", "9", "--body", markdown]] if rerun else [])
+    assert gh.made("gh", "issue", "close") == [["gh", "issue", "close", "3"]]
+
+
+def test_create_without_issue_number_warns_and_skips_closing(
+    ind: ModuleType, repo: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh = Gh(
+        {
+            "issues:open": [report_issue(3, "2026-11-27")],
+            "issue:create": "Creating issue in me/demo\n",
+        }
+    )
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    assert "::warning::" in capsys.readouterr().out
+    assert gh.made("gh", "issue", "close") == []
+
+
+def test_unlabelled_open_issue_with_matching_title_is_ignored(
+    ind: ModuleType, repo: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh = Gh(
+        {
+            "issues:open": [
+                report_issue(3, "2026-11-27"),
+                report_issue(6, "2026-12-04", labels=()),
+            ]
+        }
+    )
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    markdown = capsys.readouterr().out
+    open_lists = [c for c in gh.made("gh", "issue", "list") if flag(c, "--state") == "open"]
+    assert open_lists and all(flag(c, "--label") == "indicators" for c in open_lists)
+    assert gh.made("gh", "issue", "edit") == []
+    (create,) = gh.made("gh", "issue", "create")
+    assert flag(create, "--title") == "Indicators: week ending 2026-12-04"
+    assert flag(create, "--label") == "indicators"
+    assert flag(create, "--body") == markdown
+    assert gh.made("gh", "issue", "close") == [["gh", "issue", "close", "3"]]
+    assert f"issue_url={URL}9\n" in (summary.parent / "out").read_text()
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    ["https://github.com/me/demo/pull/9\n", "issue 9\n", f"{URL}9/files\n"],
+)
+def test_issue_num_re_requires_issues_path(
+    ind: ModuleType, repo: Path, summary: Path, bad_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh = Gh({"issues:open": [report_issue(3, "2026-11-27")], "issue:create": bad_url})
+    assert ind.main(["--end", "2026-12-04"], runner=gh, repo=repo) == 0
+    assert "::warning::" in capsys.readouterr().out
+    assert gh.made("gh", "issue", "close") == []
