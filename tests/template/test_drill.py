@@ -43,12 +43,10 @@ class Gh:
         found: list[dict[str, object]] | None = None,
         release_error: str | None = None,
         failing: Sequence[tuple[str, ...]] = (),
-        open_issues: str = "[]",
     ) -> None:
         self.deploys, self.rollbacks, self.release_error = deploys, rollbacks, release_error
         self.found = found or []
         self.failing = [tuple(f) for f in failing]
-        self.open_issues = open_issues
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd: Sequence[str]) -> str:
@@ -65,7 +63,7 @@ class Gh:
         if cmd[:3] == ["gh", "release", "view"] and self.release_error is not None:
             raise subprocess.CalledProcessError(1, cmd, stderr=self.release_error)
         if cmd[:3] == ["gh", "issue", "list"]:
-            return self.open_issues
+            return "[]"
         if cmd[:3] == ["gh", "issue", "create"]:
             return "https://github.com/me/demo/issues/7"
         return ""
@@ -285,13 +283,58 @@ def test_repeat_failure_comments_on_the_open_alert(monkeypatch: pytest.MonkeyPat
     """Verifier finding 5: a still-open alert gets this week's links as a comment."""
     monkeypatch.setenv("DEPLOY_ENABLED", "true")
     monkeypatch.setenv("GITHUB_REPOSITORY", "me/demo")
-    open_issues = json.dumps([{"number": 3, "title": drill.ALERT_TITLE, "url": "u3"}])
-    gh = ready_gh(found=found_for(), failing=[("gh", "run", "watch", "1")], open_issues=open_issues)
+    ours = {"number": 3, "title": drill.ALERT_TITLE, "url": "u3", "labels": [{"name": "drill"}]}
+    gh = LabelledGh(
+        [ours],
+        deploys=runs("deploy-staging v1.1.0", "deploy-staging v1.0.0"),
+        found=found_for(),
+        failing=[("gh", "run", "watch", "1")],
+    )
     assert drill.main(["run", "--run-id", "5"], runner=gh, sleep=no_sleep) == 1
     assert not gh.made("gh", "issue", "create")
     (comment,) = gh.made("gh", "issue", "comment")
     assert comment[3] == "u3"
     assert "actions/runs/5" in comment[comment.index("--body") + 1]
+
+
+class LabelledGh(Gh):
+    """Answers `gh issue list` like GitHub does: `--label X` keeps only issues labelled X."""
+
+    def __init__(self, issues: list[dict[str, object]], **kwargs: object) -> None:
+        super().__init__(**kwargs)  # type: ignore[arg-type]
+        self.issues = issues
+
+    def __call__(self, cmd: Sequence[str]) -> str:
+        cmd = list(cmd)
+        if cmd[:3] != ["gh", "issue", "list"]:
+            return super().__call__(cmd)
+        self.calls.append(cmd)
+        wanted = cmd[cmd.index("--label") + 1] if "--label" in cmd else None
+        return json.dumps([i for i in self.issues if wanted is None or wanted in label_names(i)])
+
+
+def label_names(issue: dict[str, object]) -> list[str]:
+    labels = issue.get("labels", [])
+    return [str(lab["name"]) for lab in labels] if isinstance(labels, list) else []
+
+
+def test_strangers_unlabelled_issue_with_the_alert_title_is_ignored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Security review: anyone can open an issue titled like the alert; it must not be reused."""
+    monkeypatch.setenv("DEPLOY_ENABLED", "true")
+    stranger = {"number": 3, "title": drill.ALERT_TITLE, "url": "u3", "labels": []}
+    gh = LabelledGh(
+        [stranger],
+        deploys=runs("deploy-staging v1.1.0", "deploy-staging v1.0.0"),
+        found=found_for(),
+        failing=[("gh", "run", "watch", "1")],
+    )
+    assert drill.main(["run", "--run-id", "5"], runner=gh, sleep=no_sleep) == 1
+    assert not gh.made("gh", "issue", "comment")
+    (create,) = gh.made("gh", "issue", "create")
+    assert create[create.index("--title") + 1] == drill.ALERT_TITLE
+    assert create[create.index("--label") + 1] == "drill"
 
 
 @pytest.mark.parametrize("listing", ["not json", '[{"title": "no displayTitle"}]'])
