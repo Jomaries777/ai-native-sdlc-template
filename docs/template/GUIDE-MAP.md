@@ -41,7 +41,7 @@ Python 3.12, claude-code-action v1.0.284, mcp 2.x.
 | Part 7 Step 4: feature flags | — | `src/app/flags.py`, `src/app/flags.toml` |
 | Part 7 Step 5: pinned pipeline | — | SHA-pinned `uses:`, `.github/dependabot.yml`, `.github/CODEOWNERS` |
 | Part 7 Step 6: CI diagnosis | 13 | `.github/workflows/ci-triage.yml` |
-| Part 7 Step 7 / Part 8 Gap 4: DORA and plan/design measures | — | `.github/workflows/indicators.yml`, `scripts/indicators.py`: a weekly `indicators` issue with Plan, Design, PR, CI, Deploy and Incident rows |
+| Part 8 Gap 4: plan/design measures (and Part 7 Step 7's deploy counts) | 01, 02 | `.github/workflows/indicators.yml`, `scripts/indicators.py`: a weekly `indicators` issue with Plan, Design, PR, CI, Deploy and Incident rows |
 | Part 8 Gap 1: 3σ runbooks | 14 | `runbooks/`, monitor's 3σ step |
 | Part 8 Gap 2: locked tests | 09 | `guard.py` (`.claude/locked-tests.txt`) |
 | Part 8 Gap 3: intent → spec PR | 02 | `.github/workflows/intent-to-spec.yml` |
@@ -54,6 +54,7 @@ Python 3.12, claude-code-action v1.0.284, mcp 2.x.
 
 | Guide item | Why not templated | How to add it |
 | --- | --- | --- |
+| Part 7 Step 7: lead time, change-failure rate, time to restore | Needs several weeks of real releases to mean anything; the weekly report has deploy counts only | The guide's Step 7 prompt, extending `scripts/indicators.py` |
 | Part 8 Gap 6: monthly review tuning | A monthly human task | The guide's Gap 6 prompt, first Saturday of the month |
 | Part 7 Step 8: `compose.test.yml` | Only for apps with services | Add when you add a database or cache |
 | Constitution (Prompt 1) | Project-specific principles | Run Prompt 1 once per new project |

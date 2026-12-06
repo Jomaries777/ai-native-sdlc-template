@@ -323,6 +323,8 @@ the code that drifts from this plan.
   creates `drill` and `monitor` too).
 - SETUP.md step 3 adds the "Allow GitHub Actions to create and approve pull
   requests" setting the intent PRs need; bootstrap does not set it.
+- GUIDE-MAP keeps a narrowed Part 7 Step 7 row in "Left as prompts" (lead time,
+  change-failure rate, time to restore): the report has deploy counts only.
 - LESSONS.md: nothing added. No incident happened; the reviews' lessons are in this
   plan's lane notes.
 

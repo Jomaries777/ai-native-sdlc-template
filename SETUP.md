@@ -145,7 +145,8 @@ gh secret list | grep CLAUDE_CODE_OAUTH_TOKEN
 
 The monitor and `issue-to-intent.yml` open intent PRs with the workflow's own
 token, so allow that once (Settings → Actions → General → "Allow GitHub
-Actions to create and approve pull requests"):
+Actions to create and approve pull requests"). The command also keeps the
+default workflow token read-only; every workflow here asks for what it needs:
 
 ```bash
 gh api -X PUT "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/actions/permissions/workflow" \
@@ -292,7 +293,7 @@ production.
 ```bash
 make test                                   # lint, unit, acceptance: all green
 gh secret list                              # CLAUDE_CODE_OAUTH_TOKEN (+ SEMGREP_APP_TOKEN)
-gh label list | grep -E 'ui-approved|intent|indicators|drill|monitor'
+gh label list --json name -q '.[].name' | grep -cxE 'ui-approved|intent|indicators|drill|monitor'   # 5
 gh api "repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/rulesets" -q '.[].name'
 scripts/setup.sh --check                    # the same checks, as a summary
 ```
