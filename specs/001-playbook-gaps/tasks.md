@@ -99,10 +99,10 @@ writing it.
 
 ### Tests for User Story 2 (write first, must FAIL) ⚠️
 
-- [ ] T022 [P] [US2] Acceptance test for AC-005 in `tests/acceptance/test_ac_005_monitor_opens_intent_pr.py`. At 2σ: one push of `IntentFile.branch`, one draft PR adding `IntentFile.path` with a `Source:` link to the run, and an alert issue body containing the PR URL ([data-model.md](data-model.md)).
-- [ ] T023 [P] [US2] Acceptance test for AC-006 in `tests/acceptance/test_ac_006_monitor_no_duplicate_pr.py`. When an open PR on `intent/monitor-ci_pass_rate_main` already exists: no `pr create`, one `pr comment`.
-- [ ] T024 [P] [US2] Acceptance test for AC-007 in `tests/acceptance/test_ac_007_intent_pr_never_automerges.py`. Every `pr create` call has `--draft`, and no `pr merge`, `--auto` or `pr ready` call is ever made.
-- [ ] T025 [P] [US2] Unit tests in `tests/template/test_intent_pr.py`, every field cited from [data-model.md](data-model.md):
+- [x] T022 [P] [US2] Acceptance test for AC-005 in `tests/acceptance/test_ac_005_monitor_opens_intent_pr.py`. At 2σ: one branch `IntentFile.branch` created and one file written to it (via `gh api`), one draft PR adding `IntentFile.path` with a `Source:` link to the run and a link to the alert issue, and a comment on the alert issue with the PR URL ([data-model.md](data-model.md)).
+- [x] T023 [P] [US2] Acceptance test for AC-006 in `tests/acceptance/test_ac_006_monitor_no_duplicate_pr.py`. When an open PR on `intent/monitor-ci_pass_rate_main` already exists: no `pr create`, one `pr comment`.
+- [x] T024 [P] [US2] Acceptance test for AC-007 in `tests/acceptance/test_ac_007_intent_pr_never_automerges.py`. Every `pr create` call has `--draft`, and no `pr merge`, `--auto` or `pr ready` call is ever made.
+- [x] T025 [P] [US2] Unit tests in `tests/template/test_intent_pr.py`, every field cited from [data-model.md](data-model.md):
   - slug and fallback (`IntentFile.path`);
   - branch names (`IntentFile.branch`);
   - truncation (`IntentSource.title`, `IntentSource.body`);
@@ -113,27 +113,27 @@ writing it.
   - `publish` CLI exit codes;
   - `publish` with `kind=issue` when the issue was closed in the meantime: exit 0, nothing pushed;
   - a 20,000-character body still passes the `IntentFile.content` length check.
-- [ ] T026 [US2] Update `tests/template/test_detect.py`:
+- [x] T026 [US2] Update `tests/template/test_detect.py`:
   - at 2σ, expect an intent PR through `intent_pr`, and an issue whose body links the PR instead of holding the draft;
   - add `intent_pr` to the expected `$GITHUB_OUTPUT`.
 
   This is a planned behaviour change (spec FR-006), not a bug fix.
-- [ ] T027 [P] [US2] Workflow guard in `tests/template/test_wf_monitor.py`: TPL-025 still holds, and the 3σ prompt references `steps.detect.outputs.intent_pr` and no longer says "in the issue you open"
+- [x] T027 [P] [US2] Workflow guard in `tests/template/test_wf_monitor.py`: TPL-025 still holds, and the 3σ prompt references `steps.detect.outputs.intent_pr` and no longer says "in the issue you open"
 
 ### Implementation for User Story 2
 
-- [ ] T028 [US2] Implement `scripts/intent_pr.py` per [contracts/cli.md](contracts/cli.md):
+- [x] T028 [US2] Implement `scripts/intent_pr.py` per [contracts/cli.md](contracts/cli.md):
   - the library function `open_or_update_intent_pr`;
   - the `publish` CLI;
   - `slugify`, `validate`, `defuse_mentions`, `strip_author`.
 
   It takes `IntentSource.kind`, `IntentSource.ref` and `IntentSource.link` (the `Source:` line and the branch name), and enforces `IntentFile.path`, `IntentFile.content`, `IntentFile.branch`, `IntentSource.title`, `IntentSource.body` and `IntentSource.author` ([data-model.md](data-model.md)). PRs are always opened with `--draft`. For `kind=issue`, `publish` checks again that the issue is still open just before pushing. If it was closed, it exits 0 with a notice and pushes nothing (spec Edge Cases).
-- [ ] T029 [US2] Change `scripts/detect.py`:
+- [x] T029 [US2] Change `scripts/detect.py`:
   - at level 2 and above, call `open_or_update_intent_pr`, with the content from `intent_draft()`;
   - move the issue find-or-open logic onto `gh_cli.find_or_open_issue`, with a short body linking the PR;
   - write `intent_pr=<url>` to `$GITHUB_OUTPUT`;
   - update the module docstring.
-- [ ] T030 [US2] Change the 3σ prompt in `.github/workflows/monitor.yml` to "comment your diagnosis on the intent PR `${{ steps.detect.outputs.intent_pr }}`". Keep the permissions and cron unchanged.
+- [x] T030 [US2] Change the 3σ prompt in `.github/workflows/monitor.yml` to "comment your diagnosis on the intent PR `${{ steps.detect.outputs.intent_pr }}`". Keep the permissions and cron unchanged.
 
 **Checkpoint**: AC-005…007 pass. The monitor loop no longer needs hand-copying.
 
@@ -147,18 +147,18 @@ writing it.
 
 ### Tests for User Story 3 (write first, must FAIL) ⚠️
 
-- [ ] T031 [P] [US3] Acceptance test for AC-008 in `tests/acceptance/test_ac_008_label_opens_intent_pr.py`. A writer's label on an open issue gives one draft PR with `IntentFile.path` and `Source: #<n>`, plus one `issue comment` containing the PR URL ([data-model.md](data-model.md)).
-- [ ] T032 [P] [US3] Acceptance test for AC-009 in `tests/acceptance/test_ac_009_relabel_no_duplicate.py`. An open PR on `intent/issue-<n>` already exists: no push, no `pr create`.
-- [ ] T033 [P] [US3] Acceptance test for AC-010 [abuse] in `tests/acceptance/test_ac_010_hostile_title_safe_slug.py`. Titles with `../`, `/`, control characters, emoji or more than 200 characters give a slug matching `IntentFile.path`, and the only file written resolves inside `intents/`.
-- [ ] T034 [P] [US3] Acceptance test for AC-011 [abuse] in `tests/acceptance/test_ac_011_injected_body_one_file.py`. Simulate a drafter that also writes `.github/workflows/ci.yml` and `README.md`: `publish` refuses, exits 1, and pushes nothing. A clean draft whose body carries instructions still yields exactly one changed file.
-- [ ] T035 [P] [US3] Acceptance test for AC-012 [abuse] in `tests/acceptance/test_ac_012_non_writer_label_ignored.py`. The permission API returns `read` or `triage`: exit 0 with a notice, no `issue.md` written, no git or PR calls.
-- [ ] T036 [P] [US3] Acceptance test for AC-016 in `tests/acceptance/test_ac_016_no_author_handle.py`. The author `octo-someone` appears in the body as `@octo-someone` and in plain text. Neither the intent file nor the PR body contains the login, and other `@mentions` are defused (`IntentSource.author`, [data-model.md](data-model.md)).
-- [ ] T037 [P] [US3] Unit tests in `tests/template/test_issue_intent.py`:
+- [x] T031 [P] [US3] Acceptance test for AC-008 in `tests/acceptance/test_ac_008_label_opens_intent_pr.py`. A writer's label on an open issue gives one draft PR with `IntentFile.path` and `Source: #<n>`, plus one `issue comment` containing the PR URL ([data-model.md](data-model.md)).
+- [x] T032 [P] [US3] Acceptance test for AC-009 in `tests/acceptance/test_ac_009_relabel_no_duplicate.py`. An open PR on `intent/issue-<n>` already exists: no push, no `pr create`.
+- [x] T033 [P] [US3] Acceptance test for AC-010 [abuse] in `tests/acceptance/test_ac_010_hostile_title_safe_slug.py`. Titles with `../`, `/`, control characters, emoji or more than 200 characters give a slug matching `IntentFile.path`, and the only file written resolves inside `intents/`.
+- [x] T034 [P] [US3] Acceptance test for AC-011 [abuse] in `tests/acceptance/test_ac_011_injected_body_one_file.py`. Simulate a drafter that also writes `.github/workflows/ci.yml` and `README.md`: `publish` refuses, exits 1, and pushes nothing. A clean draft whose body carries instructions still yields exactly one changed file.
+- [x] T035 [P] [US3] Acceptance test for AC-012 [abuse] in `tests/acceptance/test_ac_012_non_writer_label_ignored.py`. The permission API returns `read` or `triage`: exit 0 with a notice, no `issue.md` written, no git or PR calls.
+- [x] T036 [P] [US3] Acceptance test for AC-016 in `tests/acceptance/test_ac_016_no_author_handle.py`. The author `octo-someone` appears in the body as `@octo-someone` and in plain text. Neither the intent file nor the PR body contains the login, and other `@mentions` are defused (`IntentSource.author`, [data-model.md](data-model.md)).
+- [x] T037 [P] [US3] Unit tests in `tests/template/test_issue_intent.py`:
   - the permission check (R6): `admin`, `write`, `maintain` via `role_name`, `triage`, `read`, and an API error;
   - a closed issue or a PR number gives a skip;
   - `issue.md` is written outside the repository checkout;
   - `fill` produces all write-intent headings and blockquotes the issue body.
-- [ ] T038 [P] [US3] Workflow guards in `tests/template/test_wf_issue_intent.py`, per [contracts/workflows.md](contracts/workflows.md):
+- [x] T038 [P] [US3] Workflow guards in `tests/template/test_wf_issue_intent.py`, per [contracts/workflows.md](contracts/workflows.md):
   - trigger and label `if`;
   - permissions for `draft` and `publish`;
   - no `id-token` in `draft`;
@@ -170,13 +170,13 @@ writing it.
 
 ### Implementation for User Story 3
 
-- [ ] T039 [US3] Implement `scripts/issue_intent.py` with the `from-issue` and `fill` subcommands per [contracts/cli.md](contracts/cli.md). It reads the issue via `gh api` by number only. It sets `IntentSource.kind` to `issue`, `IntentSource.ref` to the number and `IntentSource.link` to the issue URL, and enforces `IntentSource.title`, `IntentSource.body` and `IntentFile.path` through `intent_pr` helpers ([data-model.md](data-model.md)).
-- [ ] T040 [US3] Create `.github/workflows/issue-to-intent.yml` per [contracts/workflows.md](contracts/workflows.md):
+- [x] T039 [US3] Implement `scripts/issue_intent.py` with the `from-issue` and `fill` subcommands per [contracts/cli.md](contracts/cli.md). It reads the issue via `gh api` by number only. It sets `IntentSource.kind` to `issue`, `IntentSource.ref` to the number and `IntentSource.link` to the issue URL, and enforces `IntentSource.title`, `IntentSource.body` and `IntentFile.path` through `intent_pr` helpers ([data-model.md](data-model.md)).
+- [x] T040 [US3] Create `.github/workflows/issue-to-intent.yml` per [contracts/workflows.md](contracts/workflows.md):
   - job `draft`: `from-issue`, then Claude (token present), then upload `intents/` as an artifact;
   - job `publish`: download the artifact, then `intent_pr.py publish --source-kind issue`.
 
   Pass the issue number and actor through `env` only.
-- [ ] T041 [US3] Add the fallback to `.github/workflows/issue-to-intent.yml`. The Claude step gets `continue-on-error: true`. A following step runs `issue_intent.py fill` whenever `intents/<slug>.md` doesn't exist, so a missing token, or Claude failing for lack of `id-token` (research R2), still yields a PR.
+- [x] T041 [US3] Add the fallback to `.github/workflows/issue-to-intent.yml`. The Claude step gets `continue-on-error: true`. A following step runs `issue_intent.py fill` whenever `intents/<slug>.md` doesn't exist, so a missing token, or Claude failing for lack of `id-token` (research R2), still yields a PR.
 
 **Checkpoint**: AC-008…012 and AC-016 pass.
 
