@@ -1,6 +1,8 @@
 """TPL-025: scripts/detect.py scores CI history against bands.yaml (no network)."""
 
 import json
+import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -8,7 +10,10 @@ import pytest
 
 from tests.conftest import ROOT, load_script
 
+sys.path.insert(0, str(ROOT / "scripts"))  # detect.py imports its siblings gh_cli, intent_pr
 detect = load_script("scripts/detect.py")
+PR_URL = "https://github.com/me/demo/pull/8"
+ISSUE_URL = "https://github.com/me/demo/issues/7"
 CONFIG = detect.load_bands(ROOT / "bands.yaml")
 
 
@@ -20,8 +25,17 @@ def outcomes(recent_passes: int, baseline_passes: int, recent: int = 5, window: 
 
 
 class FakeGh:
-    def __init__(self, runs: list[dict[str, str]], open_issues: list[dict[str, object]]) -> None:
+    def __init__(
+        self,
+        runs: list[dict[str, str]],
+        open_issues: list[dict[str, object]],
+        open_prs: list[dict[str, object]] | None = None,
+        pr_fails: bool = False,
+        pr_list_raw: str | None = None,
+    ) -> None:
         self.runs, self.open_issues = runs, open_issues
+        self.open_prs, self.pr_fails = open_prs or [], pr_fails
+        self.pr_list_raw = pr_list_raw
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd: Sequence[str]) -> str:
@@ -31,10 +45,38 @@ class FakeGh:
             return json.dumps(self.runs)
         if cmd[:3] == ["gh", "issue", "list"]:
             return json.dumps(self.open_issues)
+        if cmd[:3] == ["gh", "issue", "create"]:
+            return f"{ISSUE_URL}\n"
+        if cmd[:2] == ["gh", "api"] and "/pulls?" in cmd[2]:
+            if self.pr_list_raw is not None:
+                return self.pr_list_raw
+            return json.dumps([rest_pr(pr) for pr in self.open_prs])
+        if cmd[:3] == ["gh", "pr", "create"]:
+            if self.pr_fails:
+                raise subprocess.CalledProcessError(
+                    1, cmd, stderr="GitHub Actions is not permitted to create pull requests"
+                )
+            return f"{PR_URL}\n"
+        if cmd[:2] == ["gh", "api"] and "--jq" in cmd:
+            return "abc123\n"
         return ""
 
     def created(self) -> list[list[str]]:
         return [c for c in self.calls if c[:3] == ["gh", "issue", "create"]]
+
+    def named(self, *prefix: str) -> list[list[str]]:
+        return [c for c in self.calls if tuple(c[1 : 1 + len(prefix)]) == prefix]
+
+
+def rest_pr(pr: dict[str, object]) -> dict[str, object]:
+    """A REST `pulls` entry; isCrossRepository True means its head is a fork."""
+    head = "someone/demo" if pr.get("isCrossRepository") else "me/demo"
+    return {
+        "number": pr["number"],
+        "html_url": pr["url"],
+        "head": {"repo": {"full_name": head}},
+        "base": {"repo": {"full_name": "me/demo"}},
+    }
 
 
 def test_tpl_025_bands_are_sorted_and_complete() -> None:
@@ -77,8 +119,13 @@ def test_fetch_ignores_cancelled_runs() -> None:
     assert detect.fetch_outcomes(CONFIG, gh) == [True, False]
 
 
-def test_tpl_025_two_sigma_opens_one_issue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """2 sigma -> one issue whose body is an intent draft; outputs for the workflow."""
+def test_tpl_025_two_sigma_opens_intent_pr_and_alert(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """2 sigma -> a draft intent PR, and one alert issue that links the run and the PR."""
+    monkeypatch.setenv("GITHUB_SERVER_URL", "https://github.com")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "me/demo")
+    monkeypatch.setenv("GITHUB_RUN_ID", "999")
     runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(4, 30)]
     gh = FakeGh(runs, [])
     output = tmp_path / "out"
@@ -86,17 +133,78 @@ def test_tpl_025_two_sigma_opens_one_issue(tmp_path: Path, monkeypatch: pytest.M
     assert detect.main([], runner=gh) == 0
     (create,) = gh.created()
     body = create[create.index("--body") + 1]
-    assert body.startswith("# Intent:")
-    assert "## Problem" in body
-    assert "## Open questions" in body
+    assert "https://github.com/me/demo/actions/runs/999" in body
+    assert "## Problem" not in body  # the draft lives in the PR now
+    (pr,) = gh.named("pr", "create")
+    assert "--draft" in pr
+    (comment,) = gh.named("issue", "comment")
+    assert comment[3] == ISSUE_URL and PR_URL in comment[comment.index("--body") + 1]
     assert "level=2\n" in output.read_text()
+    assert f"intent_pr={PR_URL}\n" in output.read_text()
 
 
-def test_existing_issue_is_not_duplicated() -> None:
+def test_intent_draft_follows_the_write_intent_template() -> None:
+    result = detect.evaluate(outcomes(4, 30), CONFIG)
+    text = detect.intent_draft(result, CONFIG, "https://run", ISSUE_URL)
+    headings = [line for line in text.splitlines() if line.startswith("## ")]
+    assert headings == [
+        "## Problem",
+        "## Outcome",
+        "## Users and systems affected",
+        "## Constraints",
+        "## Out of scope",
+        "## Open questions",
+    ]
+    assert "Source: https://run" in text and ISSUE_URL in text
+
+
+def test_existing_issue_and_pr_are_not_duplicated() -> None:
     runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(0, 30)]
-    gh = FakeGh(runs, [{"number": 9, "title": detect.ISSUE_TITLE}])
+    issues: list[dict[str, object]] = [{"number": 7, "title": detect.ISSUE_TITLE, "url": ISSUE_URL}]
+    gh = FakeGh(runs, issues, open_prs=[{"number": 8, "url": PR_URL}])
     assert detect.main([], runner=gh) == 0
     assert gh.created() == []
+    assert gh.named("pr", "create") == []
+    assert len(gh.named("pr", "comment")) == 1
+    assert gh.named("issue", "comment") == []
+
+
+def test_intent_pr_failure_still_alerts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The alert issue never depends on the PR: a failed PR is reported on the issue."""
+    runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(4, 30)]
+    gh = FakeGh(runs, [], pr_fails=True)
+    output = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert detect.main([], runner=gh) == 0
+    assert len(gh.created()) == 1
+    (comment,) = gh.named("issue", "comment")
+    assert "could not open" in comment[comment.index("--body") + 1].lower()
+    assert "::warning::" in capsys.readouterr().out
+    assert "intent_pr=\n" in output.read_text()
+
+
+def test_fork_pr_does_not_count_as_the_intent_pr() -> None:
+    """Review H1: an outsider's PR on the same branch name is never linked or commented."""
+    runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(4, 30)]
+    fork: dict[str, object] = {"number": 9, "url": "https://fork/9", "isCrossRepository": True}
+    gh = FakeGh(runs, [], open_prs=[fork])
+    assert detect.main([], runner=gh) == 0
+    assert len(gh.named("pr", "create")) == 1
+    assert gh.named("pr", "comment") == []
+    assert "https://fork/9" not in json.dumps(gh.calls)
+
+
+def test_odd_gh_output_still_alerts(capsys: pytest.CaptureFixture[str]) -> None:
+    """Review L3: odd `gh pr list` output is reported on the alert issue; exit 0."""
+    runs = [{"conclusion": "success" if ok else "failure"} for ok in outcomes(4, 30)]
+    gh = FakeGh(runs, [], pr_list_raw='{"unexpected": 1}')
+    assert detect.main([], runner=gh) == 0
+    assert len(gh.created()) == 1
+    (comment,) = gh.named("issue", "comment")
+    assert "could not open" in comment[comment.index("--body") + 1].lower()
+    assert "::warning::" in capsys.readouterr().out
 
 
 def test_dry_run_never_opens_issues(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -105,6 +213,8 @@ def test_dry_run_never_opens_issues(monkeypatch: pytest.MonkeyPatch) -> None:
     gh = FakeGh(runs, [])
     assert detect.main(["--dry-run"], runner=gh) == 0
     assert gh.created() == []
+    assert gh.named("pr", "create") == []
+    assert [c for c in gh.calls if c[1] != "run"] == []
 
 
 def test_run_returns_stdout() -> None:
