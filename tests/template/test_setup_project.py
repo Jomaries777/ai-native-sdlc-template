@@ -246,7 +246,9 @@ def test_bootstrap_from_before_the_alert_labels_is_not_done(bootstrapped: Path) 
     shell = FakeShell({"gh label list": "ui-approved\nintent\nindicators"})
     state, detail = setup.check_bootstrap(ctx(bootstrapped, shell))
     assert state == "todo"
-    assert "drill" in detail and "monitor" in detail
+    assert detail.endswith("missing: label drill, label monitor; re-run the bootstrap")
+    (listed,) = [c for c in shell.calls if c[:3] == ["gh", "label", "list"]]
+    assert int(listed[listed.index("--limit") + 1]) >= 100  # gh lists 30 by default
 
 
 def test_half_finished_bootstrap_is_not_done(bootstrapped: Path) -> None:
