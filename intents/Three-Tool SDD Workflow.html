@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three-Tool SDD Workflow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400;62..125,600;112,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clear, procedural, a team's operating manual.
+   IDEA: a Swiss transit map: each tool is a coloured line, each step a stop, human gates are black interchanges.
+   PICTURE: swimlane flowchart, five lanes, 19 stops, two loop-backs.
+   COLOUR and TYPE: white/black, signal red (Elephant-Goldfish), blue (Spec Kit), yellow (Superpowers), grey (Claude Code); Archivo wide.
+   LAYOUT: thick top rule, big hanging step numerals in a left column, prompts with Copy. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#555,#a8a8a8);--soft:light-dark(#f3f3f3,#1a1a1a);--red:#e4002b;--blue:#0b4f8a;--yel:#ffcc00;--grey:light-dark(#e4e4e4,#3a3a3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;text-wrap:balance;margin:0}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font-size:.92em}html{scroll-padding-top:72px;scroll-behavior:smooth}
+a:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.E{background:var(--red);color:#fff}.S{background:var(--blue);color:#fff}.P{background:var(--yel);color:#111}.C{background:var(--grey);color:var(--ink)}.H{background:var(--ink);color:var(--bg)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:10px solid var(--ink)}
+.top h1{font-size:clamp(32px,5vw,52px);max-width:16ch}
+.lede{max-width:68ch;margin:16px 0 0;font-size:17px}
+.note{color:var(--mut);font-size:13px;margin:10px 0 0;max-width:80ch}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:22px 0 0;padding:0;list-style:none;font-size:14px}
+.legend li{display:flex;align-items:center;gap:8px}.legend i{width:18px;height:18px;border-radius:2px;display:inline-block}
+</style>
+<header class="band top"><div class="wrap">
+  <h1>One feature, three tools, four human gates</h1>
+  <p class="lede">Elephant-Goldfish captures the idea and reviews with fresh eyes. Spec Kit owns <code>spec.md</code> → <code>plan.md</code> → <code>tasks.md</code>. Superpowers builds and tests. Claude Code's own controls guard the merge. Antigravity writes every document (intent, constitution, spec, plan, tasks and docs); Claude Code writes only code and checks other agents' work. Each box says where it runs. The stages follow Anthropic's AI-Native SDLC Playbook. Click any box to jump to its prompt.</p>
+  <ul class="legend">
+    <li><i class="H"></i>Human gate</li><li><i class="E"></i>Elephant-Goldfish</li><li><i class="S"></i>Spec Kit</li><li><i class="P"></i>Superpowers</li><li><i class="C"></i>Claude Code &amp; CI</li>
+  </ul>
+  <p class="note">Sample feature used throughout: invoice export, in <code>specs/007-invoice-export/</code>. Swap in your own. Command names follow each project's README; some Spec Kit versions use <code>/speckit.specify</code>-style names and the Elephant-Goldfish skill commands may differ, so check <code>/help</code> if one isn't found.</p>
+</div></header>
+
+<style>
+.chart{padding-top:0}
+.lanes,.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:14px}
+.lanes{padding-right:20px;margin-bottom:10px;font-size:13px;font-weight:600;color:var(--mut)}
+.lanes span{border-top:4px solid;padding-top:6px}
+.lanes span:nth-child(1){border-color:var(--ink)}.lanes span:nth-child(2){border-color:var(--red)}.lanes span:nth-child(3){border-color:var(--blue)}.lanes span:nth-child(4){border-color:var(--yel)}.lanes span:nth-child(5){border-color:var(--mut)}
+#flow{position:relative;padding-right:20px}
+#flow>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:var(--ink);z-index:0;overflow:visible}
+.grid{row-gap:16px}
+.n{position:relative;z-index:1;display:block;padding:10px 12px;border-radius:2px;text-decoration:none;font-size:13px;line-height:1.35;transition:transform .15s}
+.n:hover{transform:translateY(-2px)}
+.n b{display:block;font-size:15px;font-weight:600;margin-bottom:2px}.n b em{font-style:normal;font-weight:800;margin-right:6px}
+.n small{display:block;font-size:13px;opacity:.9}.n .t{display:none}
+.n.H b::before{content:"Gate · ";font-weight:800}
+.rn{display:inline-block;margin-top:6px;padding:1px 6px;border-radius:2px;background:var(--bg);color:var(--ink);font-style:normal;font-size:12px;font-weight:600}
+.dv{grid-column:1/-1;border-top:2px solid var(--ink);padding-top:4px;margin-top:6px;font-weight:800;font-stretch:112%;font-size:13px}
+.dv span{background:var(--bg);padding-right:8px}
+@media(max-width:699px){
+  .lanes{display:none}#flow{padding-right:0}#flow>svg{display:none}
+  .grid{grid-template-columns:minmax(0,1fr);row-gap:10px;border-left:3px solid var(--ink);padding-left:12px}
+  .grid>*{grid-area:auto!important}.n .t{display:inline}
+}
+</style>
+<section class="band chart" aria-label="Workflow flowchart"><div class="wrap">
+  <div class="lanes" aria-hidden="true"><span>Human gate</span><span>Elephant-Goldfish</span><span>Spec Kit</span><span>Superpowers</span><span>Claude Code &amp; CI</span></div>
+  <div id="flow"><svg aria-hidden="true"></svg>
+  <div class="grid">
+    <div class="dv" style="grid-area:1/1/2/-1"><span>1 Plan</span></div>
+    <a class="n E" id="n1" href="#p1" style="grid-area:2/2"><b><em>1</em>Brainstorm the intent</b><small><span class="t">Elephant-Goldfish · </span>claude.ai template or /egm-brainstorm → intent.md</small><i class="rn">runs in claude.ai or Antigravity</i></a>
+    <a class="n H" id="n2" href="#p2" style="grid-area:3/1"><b><em>2</em>Product owner approves</b><small>commit intent.md</small></a>
+
+    <div class="dv" style="grid-area:4/1/5/-1"><span>2 Design</span></div>
+    <a class="n S" id="n3" href="#p3" style="grid-area:5/3"><b><em>3</em>Write the spec</b><small><span class="t">Spec Kit · </span>/speckit-specify → spec.md</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n S" id="n4" href="#p4" style="grid-area:6/3"><b><em>4</em>Clarify open questions</b><small><span class="t">Spec Kit · </span>/speckit-clarify</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n E" id="n5" href="#p5" style="grid-area:7/2"><b><em>5</em>Fresh-eyes spec review</b><small><span class="t">Elephant-Goldfish · </span>/egm-review spec.md</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n H" id="n6" href="#p6" style="grid-area:8/1"><b><em>6</em>Spec accepted</b><small>PO; tech lead if risky</small></a>
+
+    <div class="dv" style="grid-area:9/1/10/-1"><span>3 Build</span></div>
+    <a class="n S" id="n7" href="#p7" style="grid-area:10/3"><b><em>7</em>Plan in plan mode</b><small><span class="t">Spec Kit · </span>/speckit-plan → plan.md</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n S" id="n8" href="#p8" style="grid-area:11/3"><b><em>8</em>Break into tasks</b><small><span class="t">Spec Kit · </span>/speckit-tasks → tasks.md</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n S" id="n9" href="#p9" style="grid-area:12/3"><b><em>9</em>Make tasks executable</b><small><span class="t">Spec Kit · </span>TDD detail in tasks.md, /speckit-analyze</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n E" id="n10" href="#p10" style="grid-area:13/2"><b><em>10</em>Fresh-eyes plan review</b><small><span class="t">Elephant-Goldfish · </span>/egm-review plan.md (+ tasks.md)</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n H" id="n11" href="#p11" style="grid-area:14/1"><b><em>11</em>Plan + tasks approved</b><small>commit plan.md + tasks.md</small></a>
+    <a class="n P" id="n12" href="#p12" style="grid-area:15/4"><b><em>12</em>Worktree on spec branch</b><small><span class="t">Superpowers · </span>using-git-worktrees</small><i class="rn">runs in Claude Code</i></a>
+    <a class="n P" id="n13" href="#p13" style="grid-area:16/4"><b><em>13</em>Build: subagents + TDD</b><small><span class="t">Superpowers · </span>subagent-driven-development</small><i class="rn">runs in Claude Code</i></a>
+
+    <div class="dv" style="grid-area:17/1/18/-1"><span>4 Test</span></div>
+    <a class="n S" id="n14" href="#p14" style="grid-area:18/3"><b><em>14</em>Converge with spec</b><small><span class="t">Spec Kit · </span>/speckit-converge ↺ to 13 until Converged</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n P" id="n15" href="#p15" style="grid-area:19/4"><b><em>15</em>Verify + open PR</b><small><span class="t">Superpowers · </span>verification, finishing-branch</small><i class="rn">runs in Claude Code</i></a>
+
+    <div class="dv" style="grid-area:20/1/21/-1"><span>5 Deploy</span></div>
+    <a class="n C" id="n16" href="#p16" style="grid-area:21/5"><b><em>16</em>Claude PR review</b><small><span class="t">Claude Code · </span>@claude vs REVIEW.md</small><i class="rn">runs in GitHub</i></a>
+    <a class="n H" id="n17" href="#p17" style="grid-area:22/1"><b><em>17</em>Code owner merges</b><small>branch protection</small></a>
+
+    <div class="dv" style="grid-area:23/1/24/-1"><span>6 Maintain</span></div>
+    <a class="n E" id="n18" href="#p18" style="grid-area:24/2"><b><em>18</em>Drift report</b><small><span class="t">Elephant-Goldfish · </span>/egm-drift-report</small><i class="rn">runs in Antigravity</i></a>
+    <a class="n C" id="n19" href="#p19" style="grid-area:25/5"><b><em>19</em>Incident → new intent</b><small><span class="t">Claude Code · </span>↺ back to step 2</small><i class="rn">runs in Antigravity</i></a>
+  </div></div>
+</div></section>
+
+<style>
+.nav{position:relative;background:var(--bg);border-block:2px solid var(--ink);z-index:5}
+.nav .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:0 max(5vw,16px)}
+.nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+.nav a:hover{background:var(--soft)}
+@media(min-width:900px){.nav{position:sticky;top:0}}
+</style>
+<nav class="nav" aria-label="Sections"><div class="scroll">
+  <a href="#setup">Setup</a><a href="#s-plan">Plan</a><a href="#s-design">Design</a><a href="#s-build">Build</a><a href="#s-test">Test</a><a href="#s-deploy">Deploy</a><a href="#s-maintain">Maintain</a><a href="#parallel">Parallel mode</a><a href="#small">Small changes</a>
+</div></nav>
+
+<style>
+.stage{border-top:1px solid var(--grey)}
+.stage h2{font-size:clamp(26px,3.4vw,36px);max-width:30ch}
+.stage>.wrap>p{max-width:70ch;color:var(--mut);margin:10px 0 0}
+.step{display:grid;grid-template-columns:110px minmax(0,1fr);gap:0 24px;padding:28px 0 0;margin-top:28px;border-top:2px solid var(--ink)}
+.num{font-size:clamp(44px,6vw,72px);font-weight:800;font-stretch:112%;line-height:.9}
+.step h3{font-size:22px}
+.who{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:8px 0 12px;font-size:14px;color:var(--mut)}
+.chip{display:inline-block;padding:2px 8px;border-radius:2px;font-size:13px;font-weight:600}
+.box{position:relative;background:var(--soft);border-left:4px solid var(--ink);margin:0 0 12px}
+.box pre{margin:0;padding:16px 16px 16px 16px;padding-right:96px;white-space:pre-wrap;word-break:break-word;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.copy{position:absolute;top:8px;right:8px;min-height:44px;min-width:76px;padding:0 12px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);font:600 14px Archivo,sans-serif;border-radius:2px;cursor:pointer}
+.copy:hover{background:var(--ink);color:var(--bg)}
+.step ul{margin:0 0 12px;padding-left:20px}.step li{margin:4px 0}
+.out{font-size:15px;margin:0 0 6px}.out b{font-weight:600}
+@media(max-width:600px){.step{grid-template-columns:minmax(0,1fr)}.num{font-size:40px;margin-bottom:6px}.box pre{padding-right:16px;padding-top:60px}}
+</style>
+
+<section class="band stage" id="setup"><div class="wrap">
+  <h2>Setup: do this once per repo before the first feature</h2>
+  <p>These six steps give all three tools the same rules, the same folders and the guardrails none of them ship with.</p>
+
+  <article class="step" id="pS1"><div class="num">S1</div><div>
+    <h3>Install the three tools</h3>
+    <div class="who"><span class="chip C">Terminal</span>Run in your repo</div>
+    <div class="box"><button class="copy">Copy</button><pre># Spec Kit: install the CLI, then scaffold for Claude Code
+uv tool install specify-cli
+specify init my-project --integration claude
+# Existing repo: run specify init --help for the in-place option
+
+# Superpowers and Elephant-Goldfish: install as Claude Code plugins
+# using the Install section of each README:
+#   github.com/obra/superpowers
+#   github.com/google/elephant-goldfish-model</pre></div>
+    <p class="out"><b>Produces:</b> <code>.specify/</code>, Spec Kit commands, and both plugins' skills in Claude Code.</p>
+  </div></article>
+
+  <article class="step" id="pS2"><div class="num">S2</div><div>
+    <h3>Write the constitution: your organisation's rules</h3>
+    <div class="who"><span class="chip S">Spec Kit</span>runs in Antigravity · tech lead + security owner</div>
+    <div class="box"><button class="copy">Copy</button><pre>/speckit-constitution Our non-negotiables:
+1. Every behaviour change ships with tests written first.
+2. No secrets, tokens or customer data in code, logs or fixtures.
+3. All external input is validated at the boundary.
+4. UI meets WCAG 2.1 AA.
+5. Every spec names affected users, constraints and open questions.
+6. The agent that writes code never approves it.
+Flag any spec or plan that conflicts with these.</pre></div>
+    <p class="out"><b>Produces:</b> <code>.specify/memory/constitution.md</code>. This plays the playbook's "organisational skills" role for every spec.</p>
+  </div></article>
+
+  <article class="step" id="pS3"><div class="num">S3</div><div>
+    <h3>Document the existing codebase</h3>
+    <div class="who"><span class="chip E">Elephant-Goldfish</span>runs in Antigravity · existing repos only</div>
+    <div class="box"><button class="copy">Copy</button><pre>/egm-bootstrap .
+Document this codebase for reviewers who have never seen it: architecture, main modules, data flow, external services and known risks. Keep each document short and link to source paths.</pre></div>
+    <p class="out"><b>Produces:</b> docs the Goldfish reviewers and the drift report can check against.</p>
+  </div></article>
+
+  <article class="step" id="pS4"><div class="num">S4</div><div>
+    <h3>Create a one-page CLAUDE.md that sets who owns what</h3>
+    <div class="who"><span class="chip C">Claude Code</span>Run <code>/init</code> first, then this</div>
+    <div class="box"><button class="copy">Copy</button><pre>Trim CLAUDE.md to under one page: build, test and lint commands; folder conventions; architecture in five lines; known mistakes. Add these rules:
+- intent/ holds intents. specs/&lt;feature&gt;/ is the single source of truth for spec.md, plan.md and tasks.md. Do not write designs anywhere else.
+- When an approved specs/&lt;feature&gt;/plan.md exists, Superpowers must not run brainstorming or start a new design. Execute tasks.md.
+- Antigravity writes all documents (intent/, specs/, docs/). Claude Code writes code and tests, and only edits plan.md or tasks.md to record a deviation.
+- tasks.md is the only task list; never create a second plan file.
+- If implementation changes the approach, update plan.md and tasks.md in the same commit.
+- Keep the Spec Kit branch name (e.g. 007-invoice-export) for all work on a feature, including worktrees.</pre></div>
+    <p class="out"><b>Produces:</b> <code>CLAUDE.md</code>, the one rules file. Antigravity's <code>.agent/rules/</code> and Junie's <code>AGENTS.md</code> point to it. Add a rule each time an agent repeats a mistake.</p>
+  </div></article>
+
+  <article class="step" id="pS5"><div class="num">S5</div><div>
+    <h3>Add the guardrails none of the three tools ship</h3>
+    <div class="who"><span class="chip C">Claude Code</span>Then turn on branch protection in GitHub yourself</div>
+    <div class="box"><button class="copy">Copy</button><pre>Create REVIEW.md with three review passes: bugs, security, and compliance with specs/&lt;feature&gt;/spec.md and plan.md. Define critical, major and minor severity and cap nits at 5 per PR.
+Then add hooks in .claude/settings.json that:
+- block edits to .env*, secrets/ and infra/prod/
+- run the formatter and linter after each edit
+- on branches that start with fix/: look only at commits made since branching from main (git log main..HEAD). Until one of them has a message starting "test: failing repro", allow all test edits. After that, block edits to test files that were committed at or before that commit; new test files (for extra edge cases) are still allowed
+Show me both diffs before writing anything.</pre></div>
+    <p class="out"><b>Produces:</b> <code>REVIEW.md</code> and team hooks. The test lock switches on only after this branch's reproducing test is committed, so step L2 can still write it, and merged fixes on main never trigger it for the next branch. It protects existing tests from being weakened while still letting you add new edge-case tests. Branch protection requires code-owner approval, so the authoring agent can't approve its own code.</p>
+  </div></article>
+
+  <article class="step" id="pS6"><div class="num">S6</div><div>
+    <h3>Set up a small eval suite in CI</h3>
+    <div class="who"><span class="chip C">Claude Code</span>Tech lead · grows over time</div>
+    <div class="box"><button class="copy">Copy</button><pre>Create evals/ with a runner and a CI job. Start with 20 eval tasks taken from real work in this repo: each has a task prompt, a starting commit, and a check that decides pass or fail (tests, a script, or expected output). Run the suite nightly and whenever CLAUDE.md, .claude/skills/, .claude/settings.json or the constitution changes, and fail the job if the pass rate drops below the last recorded rate. Show me the plan before writing anything.</pre></div>
+    <p class="out"><b>Produces:</b> <code>evals/</code> and a CI job. Grow it toward 20–50 tasks. Every production incident adds one, but only in the PR that fixes it (step 19), so the suite never holds a known-failing eval.</p>
+  </div></article>
+</div></section>
+
+<section class="band stage" id="s-plan"><div class="wrap">
+  <h2>1 Plan: the idea becomes an approved intent.md</h2>
+  <p>Keep this stage about the business, not the build. Nothing gets specified until the product owner signs off.</p>
+
+  <article class="step" id="p1"><div class="num">1</div><div>
+    <h3>Brainstorm the intent: pick the path that fits who has the idea</h3>
+    <div class="who"><span class="chip C">claude.ai</span>Non-engineer (PM, stakeholder): no plugin needed</div>
+    <div class="box"><button class="copy">Copy</button><pre>Customers want to export invoices to CSV and PDF for their accountants. Interview me one question at a time, then write an intent.md with these sections: problem, desired outcome, affected users, constraints, open questions. Push back where I'm describing a solution instead of a problem. Keep it to business terms; technical questions come later.</pre></div>
+    <p class="out">Save the result as a Project instruction or skill so every intent uses the same template. An engineer, or a connector to your repo, commits it as <code>intent/invoice-export.md</code>.</p>
+    <div class="who"><span class="chip E">Elephant-Goldfish</span>runs in Antigravity · engineer or technical PM (its reviewers need subagents)</div>
+    <div class="box"><button class="copy">Copy</button><pre>/egm-brainstorm Customers want to export invoices to CSV and PDF for their accountants. Shape this into an intent with these sections: problem, desired outcome, affected users, constraints, open questions. When the reviewers challenge it, keep the focus on users, value and constraints; park scale, schema and operations questions as open questions for the spec stage. When we agree, save it as intent/invoice-export.md instead of concepts_brief.md.</pre></div>
+    <p class="out"><b>Produces:</b> <code>intent/invoice-export.md</code></p>
+  </div></article>
+
+  <article class="step" id="p2"><div class="num">2</div><div>
+    <h3>Gate: the product owner approves the intent</h3>
+    <div class="who"><span class="chip H">Human</span>Product owner</div>
+    <ul><li>The problem and outcome are written in the user's terms, not as a solution.</li><li>Affected users are named, and the constraints are real ones.</li><li>The open questions are honest. Edit the file directly if anything is wrong.</li></ul>
+    <div class="box"><button class="copy">Copy</button><pre>Commit intent/invoice-export.md with the message "intent: invoice-export (approved by product owner)".</pre></div>
+    <p class="out"><b>If rejected:</b> back to step 1, or close the intent and note why.</p>
+  </div></article>
+</div></section>
+
+<section class="band stage" id="s-design"><div class="wrap">
+  <h2>2 Design: Spec Kit writes the spec, Goldfish reviewers challenge it</h2>
+  <p>The spec says what and why, not how. Fresh reviewers catch the assumptions the author can't see.</p>
+
+  <article class="step" id="p3"><div class="num">3</div><div>
+    <h3>Write the spec from the intent</h3>
+    <div class="who"><span class="chip S">Spec Kit</span>runs in Antigravity · engineer or PM</div>
+    <div class="box"><button class="copy">Copy</button><pre>/speckit-specify Use intent/invoice-export.md as the source. Write what the feature does and why, with no tech stack. Follow the constitution. Mark anything the intent leaves open as NEEDS CLARIFICATION, and list security, privacy and accessibility concerns separately.</pre></div>
+    <p class="out"><b>Produces:</b> <code>specs/007-invoice-export/spec.md</code> on a new feature branch.</p>
+  </div></article>
+
+  <article class="step" id="p4"><div class="num">4</div><div>
+    <h3>Clarify the open questions</h3>
+    <div class="who"><span class="chip S">Spec Kit</span>runs in Antigravity · product owner answers</div>
+    <div class="box"><button class="copy">Copy</button><pre>/speckit-clarify Ask me the open questions one at a time, riskiest first, and write each answer back into spec.md.</pre></div>
+  </div></article>
+
+  <article class="step" id="p5"><div class="num">5</div><div>
+    <h3>Fresh-eyes review of the spec</h3>
+    <div class="who"><span class="chip E">Elephant-Goldfish</span>runs in Antigravity · reviewers see only the file and its referenced source</div>
+    <div class="box"><button class="copy">Copy</button><pre>/egm-review specs/007-invoice-export/spec.md
+Review for unstated assumptions, missing edge cases, and conflicts with the existing code and the constitution. Rank findings by severity. List them only; don't edit the file.</pre></div>
+    <div class="box"><button class="copy">Copy</button><pre>Apply findings 1, 3 and 4 to spec.md. Add a "Review decisions" section noting why we skipped finding 2.</pre></div>
+    <p class="out">You choose which findings to apply. The finding numbers above are examples.</p>
+  </div></article>
+
+  <article class="step" id="p6"><div class="num">6</div><div>
+    <h3>Gate: the spec is accepted</h3>
+    <div class="who"><span class="chip H">Human</span>Product owner; tech lead decides on higher-risk work</div>
+    <ul><li>Every NEEDS CLARIFICATION is resolved.</li><li>Security, privacy and compliance concerns are signed off by their owners.</li><li>The spec can be tested: each requirement says how you'd know it works.</li></ul>
+    <div class="box"><button class="copy">Copy</button><pre>Commit specs/007-invoice-export/spec.md with the message "spec: invoice-export (accepted)".</pre></div>
+  </div></article>
+</div></section>
+
+<section class="band stage" id="s-build"><div class="wrap">
+  <h2>3 Build: plan in Spec Kit, then hand over to Superpowers</h2>
+  <p>Antigravity writes plan.md and tasks.md, using its Planning mode to agree the approach before it writes any file. Claude Code only reviews them. Everything executable is written and reviewed before the gate, so nothing unreviewed runs unattended. Building several lanes at once? Steps 12–15 become <a href="#parallel">Parallel mode</a>.</p>
+
+  <article class="step" id="p7"><div class="num">7</div><div>
+    <h3>Question the approach, then write plan.md</h3>
+    <div class="who"><span class="chip S">Spec Kit</span>runs in Antigravity, Planning mode · engineer</div>
+    <div class="box"><button class="copy">Copy</button><pre>Read specs/007-invoice-export/spec.md and the codebase. Propose an approach using our stack from CLAUDE.md, then answer:
+1. What could break?
+2. What's the riskiest step, and how do we de-risk it?
+3. Which alternatives did you reject, and why?
+Don't write any files yet.</pre></div>
+    <div class="box"><button class="copy">Copy</button><pre>/speckit-plan Write plan.md for specs/007-invoice-export/spec.md using the approach we just agreed, including the risks, the de-risking step and the rejected alternatives. It should be detailed enough that another engineer could implement from plan.md alone.</pre></div>
+    <p class="out"><b>Produces:</b> <code>plan.md</code> (plus research and data-model notes if Spec Kit generates them).</p>
+  </div></article>
+
+  <article class="step" id="p8"><div class="num">8</div><div>
+    <h3>Break the plan into tasks</h3>
+    <div class="who"><span class="chip S">Spec Kit</span>runs in Antigravity</div>
+    <div class="box"><button class="copy">Copy</button><pre>/speckit-tasks Break plan.md into ordered tasks. Each task names the files it touches and the test that proves it. Mark tasks that can run in parallel.</pre></div>
+    <p class="out"><b>Produces:</b> <code>tasks.md</code>, the only task list for this feature.</p>
+  </div></article>
+
+  <article class="step" id="p9"><div class="num">9</div><div>
+    <h3>Make the tasks executable, then check consistency</h3>
+    <div class="who"><span class="chip S">Spec Kit</span>runs in Antigravity</div>
+    <div class="box"><button class="copy">Copy</button><pre>Add detail to specs/007-invoice-export/tasks.md in place, for agents that will build it test-first: split each task into 2–5 minute steps, each with exact file paths, the failing test to write first, and a command that proves it's done. Keep Spec Kit's task IDs and [P] markers, don't create a separate plan file, and don't change scope. Flag anything unclear.</pre></div>
+    <div class="box"><button class="copy">Copy</button><pre>/speckit-analyze Check spec.md, plan.md and tasks.md against each other and the constitution. Report gaps, contradictions and requirements that no task covers.</pre></div>
+    <p class="out">Claude Code applies its own test-first discipline (Superpowers) when it builds each step, in step 13.</p>
+  </div></article>
+
+  <article class="step" id="p10"><div class="num">10</div><div>
+    <h3>Fresh-eyes review of the plan and tasks</h3>
+    <div class="who"><span class="chip E">Elephant-Goldfish</span>runs in Antigravity · reviewers with no chat history</div>
+    <div class="box"><button class="copy">Copy</button><pre>/egm-review specs/007-invoice-export/plan.md
+Also read specs/007-invoice-export/tasks.md in the same folder as part of this review. Check fit with the current code, missing migrations or rollback steps, and any step whose success can't be verified by a test or command. Rank by severity; don't edit.</pre></div>
+    <div class="who"><span class="chip P">Claude Code</span>optional second opinion from another model: plan mode, reads only</div>
+    <div class="box"><button class="copy">Copy</button><pre>(In plan mode: Shift+Tab)
+Antigravity wrote specs/007-invoice-export/plan.md and tasks.md. Read them with CLAUDE.md and the constitution. You're the agent who will build this, so list risks, missing steps, anything that contradicts spec.md, and any task you couldn't build test-first as written. Report only; don't edit files.</pre></div>
+    <p class="out">Antigravity applies the findings you accept, so plan.md and tasks.md keep one author.</p>
+  </div></article>
+
+  <article class="step" id="p11"><div class="num">11</div><div>
+    <h3>Gate: the plan and tasks are approved</h3>
+    <div class="who"><span class="chip H">Human</span>Engineer; tech lead for risky work</div>
+    <ul><li>The riskiest step has a de-risking step before it.</li><li>Every step in tasks.md has a failing test or command that proves it's done.</li><li>The review and analyze findings are resolved or consciously skipped.</li></ul>
+    <div class="box"><button class="copy">Copy</button><pre>Commit plan.md and tasks.md with the message "plan: invoice-export (approved)". From now on, any change to the approach updates plan.md and tasks.md in the same commit.</pre></div>
+  </div></article>
+
+  <article class="step" id="p12"><div class="num">12</div><div>
+    <h3>Create a worktree on the spec branch</h3>
+    <div class="who"><span class="chip P">Superpowers</span>runs in Claude Code · keeps Spec Kit's branch name so its commands still find the feature</div>
+    <div class="box"><button class="copy">Copy</button><pre>Switch this checkout back to main. Then use superpowers:using-git-worktrees to create a worktree for the existing branch 007-invoice-export (the one Spec Kit created, which holds spec.md, plan.md and tasks.md). Run project setup and confirm the full test suite passes before we change anything.</pre></div>
+  </div></article>
+
+  <article class="step" id="p13"><div class="num">13</div><div>
+    <h3>Build with fresh subagents and tests first</h3>
+    <div class="who"><span class="chip P">Superpowers</span>runs in Claude Code · you (or Antigravity) say "go"; it can then run unattended</div>
+    <div class="box"><button class="copy">Copy</button><pre>Use superpowers:subagent-driven-development to execute specs/007-invoice-export/tasks.md.
+- One fresh subagent per task.
+- Strict red-green-refactor: write a failing test, watch it fail, write the minimum code, watch it pass, commit.
+- After each task, review it against spec.md and plan.md: spec compliance first, then code quality.
+- Tick off each task in tasks.md as it's done.
+- Stop and ask me on any critical finding or any deviation from plan.md.</pre></div>
+  </div></article>
+</div></section>
+
+<section class="band stage" id="s-test"><div class="wrap">
+  <h2>4 Test: prove it matches the spec, then show the output</h2>
+  <p>"Done" means passing output you can see, not the agent saying it's done.</p>
+
+  <article class="step" id="p14"><div class="num">14</div><div>
+    <h3>Converge with the spec</h3>
+    <div class="who"><span class="chip S">Spec Kit</span>runs in Antigravity · repeat with step 13 until it reports Converged</div>
+    <div class="box"><button class="copy">Copy</button><pre>/speckit-converge Compare this branch with specs/007-invoice-export/spec.md. List every requirement as met, partial or missing, with evidence (a test name or file path).</pre></div>
+    <p class="out">Antigravity sends the gaps to Claude Code with this prompt:</p>
+    <div class="box"><button class="copy">Copy</button><pre>Use superpowers:subagent-driven-development to close only the partial and missing items from the converge report, tests first. Then run /speckit-converge again.</pre></div>
+  </div></article>
+
+  <article class="step" id="p15"><div class="num">15</div><div>
+    <h3>Verify and open the pull request</h3>
+    <div class="who"><span class="chip P">Superpowers</span>Claude Code</div>
+    <div class="box"><button class="copy">Copy</button><pre>Use superpowers:verification-before-completion: run the full test suite, lint and build, and show me the output. Then use superpowers:finishing-a-development-branch to open a PR that links intent/invoice-export.md, spec.md and plan.md, lists the tests added, and notes any change to plan.md.</pre></div>
+    <p class="out"><b>Produces:</b> a PR with passing checks.</p>
+  </div></article>
+</div></section>
+
+<section class="band stage" id="s-deploy"><div class="wrap">
+  <h2>5 Deploy: Claude reviews, a human merges</h2>
+  <p>The review findings don't approve or block on their own. Branch protection requires a code owner.</p>
+
+  <article class="step" id="p16"><div class="num">16</div><div>
+    <h3>Claude reviews the PR against REVIEW.md</h3>
+    <div class="who"><span class="chip C">Claude Code</span>PR comment, or the Claude GitHub app</div>
+    <div class="box"><button class="copy">Copy</button><pre>@claude review this PR against REVIEW.md. Check that it matches specs/007-invoice-export/spec.md and plan.md. Report findings by severity, cap nits at 5, and don't approve.</pre></div>
+  </div></article>
+
+  <article class="step" id="p17"><div class="num">17</div><div>
+    <h3>Gate: a code owner approves and merges</h3>
+    <div class="who"><span class="chip H">Human</span>Code owner; a named release manager for production</div>
+    <ul><li>Critical and major findings are fixed or explained.</li><li>CI is green, including evals if you run them.</li><li>Production release follows your environment gates; rehearse rollback.</li></ul>
+    <div class="box"><button class="copy">Copy</button><pre>Add every critical finding from this PR's review that Claude could have avoided as a one-line rule in CLAUDE.md under "Known mistakes".</pre></div>
+  </div></article>
+</div></section>
+
+<section class="band stage" id="s-maintain"><div class="wrap">
+  <h2>6 Maintain: keep the docs honest and feed incidents back in</h2>
+  <p>Both steps can run on a schedule. Anything that needs real work comes back as a new intent at step 2's gate.</p>
+
+  <article class="step" id="p18"><div class="num">18</div><div>
+    <h3>Drift report: do the docs still match the code?</h3>
+    <div class="who"><span class="chip E">Elephant-Goldfish</span>runs in Antigravity · a weekly scheduled task, or after each merge</div>
+    <div class="box"><button class="copy">Copy</button><pre>/egm-drift-report Compare specs/007-invoice-export/ and docs/ with the main branch. List each mismatch and say whether the document or the code looks wrong.</pre></div>
+    <p class="out">The tech lead decides per mismatch: update the document, or open an intent to fix the code.</p>
+  </div></article>
+
+  <article class="step" id="p19"><div class="num">19</div><div>
+    <h3>Turn an incident into a new intent</h3>
+    <div class="who"><span class="chip C">Diagnosis</span>runs in Antigravity · read-only, then back to step 2's gate</div>
+    <div class="box"><button class="copy">Copy</button><pre>Alert: 5xx rate on /invoices/export has been 3σ above baseline since 14:10.
+Diagnose read-only; don't change code, tests or evals. Write the diagnosis as intent/invoice-export-5xx.md with problem, impact, suspected cause, evidence and open questions. At the end of that file, add a section "Regression eval (draft)" describing an eval that would have caught it: task prompt, starting state and pass/fail check.</pre></div>
+    <p class="out"><b>Next:</b> the product owner triages it as fix now, schedule, or dismiss with a reason. Fixes re-enter at step 2, and the PR that fixes the incident moves the draft eval into <code>evals/</code>, where it passes from day one.</p>
+  </div></article>
+</div></section>
+
+<style>
+.AG{background:#0f766e;color:#fff}.JU{background:#ff7a00;color:#111}
+.board{margin:24px 0 8px;display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr));gap:8px 10px;align-items:center}
+.board .hd{font-size:13px;font-weight:600;color:var(--mut);border-top:4px solid var(--ink);padding-top:6px}
+.board .ln{font-weight:800;font-stretch:112%;font-size:14px;line-height:1.2}.board .ln small{display:block;font-weight:400;font-stretch:100%;color:var(--mut);font-size:13px}
+.bar{padding:8px 10px;border-radius:2px;font-size:13px;line-height:1.3}.bar b{display:block;font-size:14px}
+.vf{background:var(--soft);border:2px dashed var(--ink);color:var(--ink)}
+.gt{background:var(--ink);color:var(--bg)}
+.roles{width:100%;border-collapse:collapse;margin:20px 0 8px;font-size:15px}
+.roles th,.roles td{text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--grey)}
+.roles th{font-size:13px;color:var(--mut);font-weight:600;border-bottom:2px solid var(--ink)}
+.rules{max-width:78ch;padding-left:22px}.rules li{margin:8px 0}
+@media(max-width:700px){.board{grid-template-columns:minmax(0,1fr)}.board .hd{display:none}.board .ln{margin-top:10px}.board .sp{display:none}}
+</style>
+<section class="band stage" id="parallel"><div class="wrap">
+  <h2>Parallel mode: Antigravity orchestrates, three agents build at once</h2>
+  <p>Use this when <code>tasks.md</code> splits into lanes that share no files. Antigravity plans and dispatches; Claude Code builds the risky lanes; Antigravity takes overflow; Junie does bulk mechanical work; you watch and review in PyCharm with JetBrains Air. It replaces steps 12–15. Steps 1–11 and the gates stay the same, except that the spec PR is merged to main at the gate so every lane starts from it. Lane numbers and folder names follow the ai-native-sdlc-template repo.</p>
+
+  <div class="board" role="img" aria-label="Lane timeline: Lane 0 alone, then lanes 1, 2, 4 and 5 in parallel, then verify and merge one lane at a time">
+    <div class="hd sp"></div><div class="hd">1 · Lane 0 alone</div><div class="hd">2 · Lanes in parallel</div><div class="hd">3 · Verify, then you merge one at a time</div>
+    <div class="ln">Orchestrator<small>Antigravity</small></div>
+    <div class="bar AG"><b>Dispatch Lane 0</b>worktrees, lane prompts</div>
+    <div class="bar AG"><b>Watch every lane</b>update Status in tasks.md, raise BLOCKED</div>
+    <div class="bar AG"><b>Run a fresh verifier per lane</b>then tell you which PR is ready</div>
+    <div class="ln">Lane 0<small>shared models, config</small></div>
+    <div class="bar P"><b>Claude Code</b>must merge first</div><div class="sp"></div><div class="bar gt"><b>Gate: you merge</b>before lanes start</div>
+    <div class="ln">Lanes 1–2 (3)<small>independent [P] work</small></div>
+    <div class="sp"></div><div class="bar P"><b>Claude Code + Superpowers</b>one worktree each; start with 2</div><div class="bar vf"><b>Verifier</b>fresh Claude session, never the author</div>
+    <div class="ln">Lane 4<small>overflow, low risk</small></div>
+    <div class="sp"></div><div class="bar AG"><b>Antigravity subagent</b>own worktree and git identity</div><div class="bar vf"><b>Verifier</b>Claude checks Gemini's work</div>
+    <div class="ln">Lane 5<small>bulk mechanical</small></div>
+    <div class="sp"></div><div class="bar JU"><b>Junie</b>tests for merged code, docstrings, type hints</div><div class="bar vf"><b>Verifier</b>same checks as any lane</div>
+  </div>
+  <p class="note">The board shows the order of work, not time to scale. Lane 3 is optional: add it only while your reviews keep up.</p>
+
+  <div class="scroll"><table class="roles" style="min-width:640px">
+    <thead><tr><th>Who</th><th>Does</th><th>Runs in</th><th>Rules it reads</th></tr></thead>
+    <tbody>
+      <tr><td><span class="chip H">You</span></td><td>Approve at the gates, answer BLOCKED lanes, review diffs, merge</td><td>PyCharm with JetBrains Air, GitHub</td><td>—</td></tr>
+      <tr><td><span class="chip AG">Antigravity</span></td><td>Steps 3–10 with Spec Kit; plans lanes; dispatches, watches and verifies them; builds Lane 4</td><td>Antigravity Manager view</td><td><code>.agent/rules/</code> → CLAUDE.md</td></tr>
+      <tr><td><span class="chip P">Claude Code</span></td><td>Lane 0 and lanes 1–3, with Superpowers; verifier on every lane</td><td>Worktrees, started headless by Antigravity or in Air's terminal</td><td><code>CLAUDE.md</code>, <code>.claude/</code> hooks</td></tr>
+      <tr><td><span class="chip JU">Junie</span></td><td>Lane 5: one small mechanical task per PR</td><td>Its own PyCharm window, or Junie CLI headless</td><td><code>AGENTS.md</code> → CLAUDE.md</td></tr>
+      <tr><td><span class="chip C">GitHub Actions</span></td><td>The same checks and Claude review on every PR, whoever wrote it</td><td>CI</td><td><code>REVIEW.md</code>, pre-commit</td></tr>
+    </tbody>
+  </table></div>
+
+  <article class="step" id="pP1"><div class="num">P1</div><div>
+    <h3>Make Antigravity the orchestrator (once)</h3>
+    <div class="who"><span class="chip AG">Antigravity</span>Writes a rule file; you review it</div>
+    <div class="box"><button class="copy">Copy</button><pre>Create .agent/rules/orchestrator.md with these rules, show it to me, and commit it once I agree:
+- You orchestrate parallel lanes for one feature at a time. specs/&lt;feature&gt;/tasks.md is the only task list, and its Lanes table is the only status board (columns: lane, owner, task ids, files, branch, status).
+- Status values: todo, running, blocked, done, verifying, verified, pr-open, merged. Update the table whenever a lane changes state.
+- You never edit src/ or tests/ outside your own Lane 4 worktree, never push main, never merge, and never resolve a merge conflict by deleting another lane's code.
+- Lane 0 runs alone and must be merged before any other lane starts.
+- Run at most 2 Claude Code lanes at once unless I say 3; Lane 4 is yours; Lane 5 is Junie's.
+- A lane that reports BLOCKED stops. Tell me the lane, the reason and what it needs; don't work around it.
+- No lane is verified by the agent that wrote it. Use a fresh Claude Code session with the verifier subagent.</pre></div>
+  </div></article>
+
+  <article class="step" id="pP2"><div class="num">P2</div><div>
+    <h3>Plan the lanes and write one prompt file per lane</h3>
+    <div class="who"><span class="chip AG">Antigravity</span>Runs after step 9, before the step 10 review</div>
+    <div class="box"><button class="copy">Copy</button><pre>Group the tasks in specs/007-invoice-export/tasks.md into lanes and add a Lanes table at the top:
+- Lane 0: shared models, interfaces and config that every lane needs. Owner: Claude Code.
+- Lanes 1–3: independent [P] groups, riskiest first. Owner: Claude Code.
+- Lane 4: overflow, low risk and isolated (CLI help, docs, small UI). Owner: Antigravity.
+- Lane 5: bulk mechanical work (tests for already-merged code, docstrings, type hints). Owner: Junie.
+No two lanes may share a file. Branches: feat/007-lane&lt;N&gt;. Status: todo.
+Then write specs/007-invoice-export/lanes/lane&lt;N&gt;.md for each lane, using the lane prompt template from P3, with that lane's number, owner, task ids and files filled in.</pre></div>
+    <p class="out">The step 10 review and the step 11 gate now also cover the Lanes table and the lane prompt files.</p>
+  </div></article>
+
+  <article class="step" id="pP3"><div class="num">P3</div><div>
+    <h3>Lane prompt template</h3>
+    <div class="who"><span class="chip AG">Antigravity</span>fills it in; every executor runs it</div>
+    <div class="box"><button class="copy">Copy</button><pre>You own Lane &lt;N&gt; of specs/007-invoice-export/tasks.md on branch feat/007-lane&lt;N&gt;. Other agents are building other lanes at the same time.
+- Only touch the files listed for Lane &lt;N&gt;. If you need any other file, stop and report BLOCKED with the file and the reason. Never ask questions; nobody is watching this session.
+- For each task: write the failing test first, then the code (Claude Code: use superpowers:test-driven-development). Run `make test` after each task and fix failures before moving on.
+- Commit after each task with a message naming the task id, as your own agent identity, with a trailer naming the model.
+- If you must diverge from plan.md, write the change in a "Lane &lt;N&gt; notes" section of plan.md and report it.
+- Done = every Lane &lt;N&gt; task committed, `make test` green, branch pushed. Do not open a PR or merge.
+Finish with JSON only: {"lane": &lt;N&gt;, "status": "done|blocked", "tasks_done": [], "tasks_blocked": [], "reason": "", "deviations": []}</pre></div>
+  </div></article>
+
+  <article class="step" id="pP4"><div class="num">P4</div><div>
+    <h3>Dispatch the lanes</h3>
+    <div class="who"><span class="chip AG">Antigravity</span>After the gate: spec PR merged to main</div>
+    <div class="box"><button class="copy">Copy</button><pre>The spec PR for 007-invoice-export is merged. Orchestrate its lanes following .agent/rules/orchestrator.md:
+1. Create the Lane 0 worktree from an up-to-date main, set its commit author and push token as in the template's README step 9, and start Claude Code there with lanes/lane0.md. When it's verified (P5), tell me it's ready for its PR and wait until I've merged it.
+2. Then create worktrees for lanes 1, 2, 4 and 5 from the updated main, each with its own agent's identity, and start them:
+   - lanes 1 and 2: Claude Code, headless (commands below)
+   - lane 4: you, as a subagent in that worktree
+   - lane 5: Junie CLI headless (commands below)
+3. Check every 10 minutes: read each lane's result file and git log, and update the Status column.</pre></div>
+    <div class="box"><button class="copy">Copy</button><pre># Claude Code lane (lane 1 shown). Check `claude --help` for permission flags.
+cd ../invoices-app-lane1 &amp;&amp; uv sync &amp;&amp; \
+claude -p "$(cat specs/007-invoice-export/lanes/lane1.md)" \
+  --output-format json --permission-mode acceptEdits \
+  &gt; ../invoices-app-lane1.result.json
+
+# Junie lane 5. Add make test and git commit to Junie's Action Allowlist first.
+cd ../invoices-app-lane5 &amp;&amp; \
+junie --auth="$JUNIE_API_KEY" --json-output-file ../invoices-app-lane5.result.json \
+  "$(cat specs/007-invoice-export/lanes/lane5.md)"</pre></div>
+    <p class="out">Result files sit outside the worktrees so they never get committed. If you'd rather watch Junie work, open <code>../invoices-app-lane5</code> as its own PyCharm project and paste <code>lane5.md</code> into Junie there instead.</p>
+  </div></article>
+
+  <article class="step" id="pP5"><div class="num">P5</div><div>
+    <h3>Verify each finished lane with a fresh session</h3>
+    <div class="who"><span class="chip AG">Antigravity</span>dispatches · <span class="chip P">Claude Code</span>verifies</div>
+    <div class="box"><button class="copy">Copy</button><pre>cd ../invoices-app-lane1 &amp;&amp; claude -p "You are on branch feat/007-lane1, written by Claude Code. Use the verifier subagent. Check: only Lane 1 files changed; every Lane 1 task is done with a test; make test is green; behaviour matches specs/007-invoice-export/spec.md. Do not edit. Reply with JSON only: {\"lane\": 1, \"checks\": [{\"check\": \"\", \"met\": true, \"evidence\": \"\"}]}" --output-format json</pre></div>
+    <p class="out">Any check not met goes back to the lane's own agent with only the failed items, then P5 runs again. When everything is met, Antigravity sets the lane to verified and tells you.</p>
+  </div></article>
+
+  <article class="step" id="pP6"><div class="num">P6</div><div>
+    <h3>Gate: review in PyCharm and merge one lane at a time</h3>
+    <div class="who"><span class="chip H">Human</span>PyCharm with JetBrains Air, then GitHub</div>
+    <ul><li>Open each lane worktree as a project. Air keeps several projects open at once and tracks each one's changed files and outgoing commits, so you can see all lanes side by side.</li><li>Read the diff in the IDE and leave line comments for the agent to act on.</li><li>Merge lanes one at a time. Before the next lane's PR, its own agent merges the latest main into its branch and re-runs <code>make test</code>.</li></ul>
+    <div class="box"><button class="copy">Copy</button><pre>Lane 1 is merged. For each remaining verified lane, have its own agent merge the latest origin/main into its branch, run make test, push, and open its PR with its agent's token, linking specs/007-invoice-export/spec.md. If there's a conflict, mark the lane blocked and show it to me. Then continue with steps 14–17 for the feature as a whole.</pre></div>
+  </div></article>
+
+  <h3 style="font-size:22px;margin-top:36px">Rules that keep four agents safe</h3>
+  <ol class="rules">
+    <li><b>Put the same rules in front of every agent.</b> Claude Code reads CLAUDE.md, Antigravity reads <code>.agent/rules/</code>, and Junie reads <code>AGENTS.md</code>. Keep the real rules in CLAUDE.md and have the other two files point to it.</li>
+    <li><b>Watch Junie's guideline file.</b> When Junie CLI first opens a project, it offers to import other agents' instructions into <code>.junie/AGENTS.md</code>. If that file exists, Junie uses it alone and ignores the root <code>AGENTS.md</code>. Decline the import, or make that file point to the root one.</li>
+    <li><b>Enforce rules where every agent passes.</b> The <code>.claude/</code> hooks only run inside Claude Code. Repeat the must-hold rules as pre-commit hooks and CI checks so they also apply to Antigravity's and Junie's commits.</li>
+    <li><b>Give each agent its own identity.</b> Use separate commit authors (<code>claude-agent</code>, <code>antigravity-agent</code>, <code>junie-agent</code>) plus a <code>Model:</code> trailer, so git history shows who wrote what.</li>
+    <li><b>Keep accounts separate.</b> Use your Claude login only in Claude Code and Anthropic's own apps. Give Junie its own JetBrains AI quota or its own API key.</li>
+    <li><b>Scale lanes to your review capacity.</b> Start with Lane 0 plus two Claude lanes. Add Lane 3, 4 or 5 only when you're merging lanes as fast as they finish.</li>
+  </ol>
+</div></section>
+
+<section class="band stage" id="small"><div class="wrap">
+  <h2>Small changes: skip the planning steps, keep the review and merge gates</h2>
+  <p>For bug fixes, small refactors and spec tweaks. Both paths end at step 15 and go through steps 16–17.</p>
+
+  <article class="step" id="pL1"><div class="num">L1</div><div>
+    <h3>Small spec revision</h3>
+    <div class="who"><span class="chip E">Elephant-Goldfish</span>Lite skill, runs in Antigravity; then Claude Code builds the change</div>
+    <div class="box"><button class="copy">Copy</button><pre>/egm-lite Update specs/007-invoice-export/spec.md: CSV export must include the customer's tax ID column. Change only what this affects, including plan.md and tasks.md.</pre></div>
+    <div class="box"><button class="copy">Copy</button><pre>Use superpowers:test-driven-development to implement only the new or changed tasks in specs/007-invoice-export/tasks.md: write a failing test for the tax ID column, watch it fail, add the minimum code, watch it pass, commit. Then continue with step 15.</pre></div>
+  </div></article>
+
+  <article class="step" id="pL2"><div class="num">L2</div><div>
+    <h3>Bug fix, failing test first</h3>
+    <div class="who"><span class="chip P">Superpowers</span>On a fix/ branch, where the S5 hook blocks test edits during the fix</div>
+    <div class="box"><button class="copy">Copy</button><pre>Use superpowers:systematic-debugging on this bug: PDF export cuts off invoices with more than 40 lines.
+First write a failing test that reproduces it and commit it with a message starting "test: failing repro" (this switches on the S5 test lock). Then fix the code without changing that test. Show me the test failing before the fix and passing after.</pre></div>
+  </div></article>
+</div></section>
+
+<script>
+{
+const flow=document.getElementById('flow'),svg=flow.querySelector('svg');
+const draw=()=>{
+  if(flow.clientWidth<699){svg.innerHTML='';return}
+  const fr=flow.getBoundingClientRect(),W=flow.clientWidth;
+  const bx=i=>{const r=document.getElementById('n'+i).getBoundingClientRect();return{l:r.left-fr.left,r:r.right-fr.left,t:r.top-fr.top,b:r.bottom-fr.top,cx:(r.left+r.right)/2-fr.left,cy:(r.top+r.bottom)/2-fr.top}};
+  let p='';
+  for(let i=1;i<19;i++){
+    const a=bx(i),b=bx(i+1);
+    p+=Math.abs(a.cx-b.cx)<2?`<path d="M${a.cx} ${a.b}V${b.t-3}" marker-end="url(#ah)"/>`:`<path d="M${a.cx} ${a.b}V${a.b+8}H${b.cx}V${b.t-3}" marker-end="url(#ah)"/>`;
+  }
+  const c13=bx(13),c14=bx(14),x=c14.l-10;
+  p+=`<path class="lp" d="M${c14.l} ${c14.cy}H${x}V${c13.cy}H${c13.l-3}" marker-end="url(#ar)"/>`;
+  const c1=bx(2),c19=bx(19),xr=W-6;
+  p+=`<path class="lp" d="M${c19.r} ${c19.cy}H${xr}V${c1.cy}H${c1.r+3}" marker-end="url(#ar)"/>`;
+  svg.innerHTML=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e4002b"/></marker></defs><g fill="none" stroke="currentColor" stroke-width="2">${p}</g><style>.lp{stroke:#e4002b;stroke-dasharray:6 5}</style>`;
+};
+const ro=new ResizeObserver(draw);ro.observe(flow);
+if(document.fonts)document.fonts.ready.then(draw);
+document.addEventListener('click',e=>{
+  const b=e.target.closest('.copy');if(!b)return;
+  const pre=b.parentElement.querySelector('pre'),t=pre.innerText;
+  const done=m=>{b.textContent=m;setTimeout(()=>{b.textContent='Copy'},1600)};
+  try{navigator.clipboard.writeText(t).then(()=>done('Copied'),()=>{selectPre(pre);done('Ctrl+C')})}catch(err){selectPre(pre);done('Ctrl+C')}
+});
+function selectPre(pre){const r=document.createRange();r.selectNodeContents(pre);const s=getSelection();s.removeAllRanges();s.addRange(r)}
+}
+</script>
+</body>
+</html>
