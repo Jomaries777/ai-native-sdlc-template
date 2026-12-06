@@ -189,8 +189,125 @@ the code that drifts from this plan.
 - The alert issue carries the `drill` label (`ALERT_LABEL`); a stranger's open issue
   with the same title but no label is ignored and a labelled alert is opened instead.
 ### Lane 2
+- `intent_pr.py` writes through the GitHub API (`gh api` git refs + contents, with
+  gh's `{owner}/{repo}` placeholders) instead of `git push`: monitor.yml checks out
+  with `persist-credentials: false`, and the fake `gh` can see every write. A stale
+  `intent/*` branch with no open PR is deleted and recreated from main.
+- `publish` takes `--from <dir>` (the drafted folder); it refuses links and any file
+  other than `intents/<slug>.md`.
+- `detect.py` opens the alert issue *before* the PR, so the file can link the alert
+  and a PR failure still alerts (commented on the issue, exit 0). The issue links the
+  PR in a comment, not in its body (contracts/cli.md updated). It now imports its
+  siblings `gh_cli` and `intent_pr`; its own `run` and issue dedupe are gone.
+- Monitor slugs carry the date (`restore-the-ci-pass-rate-on-main-YYYY-MM-DD`), so a
+  later breach never collides with a merged intent; the branch stays per metric.
+- Added `tests/acceptance/monitor_helpers.py` (shared fake-gh scenarios for AC-005…007).
+- Needs the repo setting "Allow GitHub Actions to create and approve pull requests"
+  (Settings → Actions → General). Without it `gh pr create` fails and the alert issue
+  says so. Draft PRs also need a public repo or a paid plan for private ones. Not set
+  by `bootstrap.py`; lane 5 should add both to SETUP.md (T051).
+- After the verifier pass:
+  - dedupe asks `gh api …/pulls?state=open&head={owner}:<branch>` and keeps only PRs
+    whose head repo is the base repo, so a fork PR reusing `intent/…` is never
+    commented on, linked, or handed to the 3σ prompt, however many there are;
+  - the author's login never reaches the slug (re-slugged by `slug_for`, refused by
+    `validate`) and is also matched when spelled with spaces, dots or underscores;
+  - mentions are defused by turning `@` into a full-width `＠` instead of backticks
+    (R8): stray backticks can't undo it and it never lengthens the text, so a full
+    20,000-character body still fits;
+  - before deleting a stale branch it checks again for an open PR, and monitor.yml
+    has `concurrency: monitor`, so two runs never race (contracts/workflows.md);
+  - odd gh output exits 1 with "unexpected gh output" (publish) or is reported on the
+    alert issue (detect), never a traceback; the `Source:` line must match whole.
+- `contracts/cli.md` and `contracts/workflows.md` were synced in this lane.
+- Lane 3's publish job must check out the repo or set `GH_REPO`, since `gh api` fills
+  `{owner}/{repo}` from one of them. It must also pass the issue body through
+  `IntentSource.body` (`clip_body`), which `publish` does not do by itself.
+- Known behaviour: if the maintainer closes a monitor intent PR unmerged while the
+  breach goes on, the next daily run opens a new one (new dated slug).
+- `defuse_mentions` also changes `@` in code and URLs (`＠pytest.fixture`,
+  `medium.com/＠user`) inside drafted intents; accepted, since the file is reviewed.
+- For T055 (live check): confirm gh fills `{owner}` inside the `pulls?head=` query,
+  and that a full-width at sign does not notify anyone.
+- Lane 3's workflow keeps its per-issue `concurrency` group (contracts/workflows.md),
+  which covers relabel races the same way `concurrency: monitor` does here.
 ### Lane 3
+- `issue_intent.py` gained a third subcommand, `collect` (contracts/cli.md): the
+  draft job uploads every file `git status` reports (hidden and deleted ones too,
+  `include-hidden-files: true`; links are refused), not just `intents/`, so a drafter that also
+  writes `.github/…` or `README.md` reaches `publish`, which refuses it (AC-011).
+  Uploading `intents/` alone would have hidden those files and would also have
+  carried every existing intent, failing the one-file rule.
+- `from-issue` reads the issue with `gh api repos/{owner}/{repo}/issues/<n>` and asks
+  for the permission first, so a non-writer's label makes exactly one API call.
+  Permission API errors or odd answers count as "no". Bot actors are refused.
+- `fill` blockquotes the issue body, so issue text can never add a heading or a
+  `Source:` line; a body of many short lines is cut to keep the file under 24,000.
+- The `draft` job keeps `github_token: ${{ github.token }}` and no `id-token`; if
+  claude-code-action fails for that reason, `continue-on-error` hands over to `fill`
+  (R2). Which path ran is checked live in T055.
+- Added `tests/acceptance/issue_helpers.py`: the chain from-issue → (drafter) → fill →
+  collect → publish, run from outside against the fake `gh`.
+- All the scripts run with `python3` (stdlib only), like the drill; `GH_REPO` is set
+  wherever `gh` runs, as the Lane 2 notes require.
+- After the verifier pass:
+  - Claude's `Read` is scoped to the issue file, the write-intent skill and `intents/**`
+    (it could otherwise read `/proc/self/environ` and paste the Claude token into a
+    public artifact or PR); `--setting-sources user --strict-mcp-config` keeps the
+    repo's PostToolUse hooks and MCP servers out of the sandbox; `GH_TOKEN` lives only
+    on the `from-issue` step. contracts/workflows.md updated (it pinned a bare `Read`).
+  - New `check` subcommand and step between Claude and `fill`: unless the whole change
+    is one `intents/<slug>.md` that publish would accept, it resets the checkout, so
+    `fill` runs. A bad or hijacked draft never blocks the PR or reaches the artifact.
+  - `intent_pr.validate` (lane 2 file) refuses secret-shaped text (GitHub tokens,
+    `sk-ant-…`, private keys), in both `check` and `publish`.
+  - After the re-check: `from-issue` and `fill` replace secret-shaped text in the issue
+    with `[redacted secret]`, so an issue quoting a leaked token still gets a PR; the
+    guard pins Claude's whole tool list (no `WebFetch` or `Glob(//**)` can slip in).
+  - The Claude step has `timeout-minutes: 5` (job 15), so a stuck run leaves time for
+    the fill; `continue-on-error` does not cover a job timeout.
+  - `collect` refuses links (upload-artifact follows them) and lists both paths of a
+    rename; outputs refuse line breaks; an odd actor name is never echoed.
+  - After the security review: a private key is redacted as a whole block (to its
+    `-----END` line, or to the end if cut off), not just its BEGIN line; the PR title,
+    commit message and slug are redacted too, so a token in an issue title never
+    reaches `gh` or the `intents/` path.
+- Known, by design: the issue text is read when the job runs, not when the label was
+  added, so the author can edit it in between. The draft PR review is the real gate.
+- Open for the maintainer (spec-policy Escalate): `fill` quotes the whole issue body,
+  so other people's handles (defused), names or emails in it reach the repo. FR-017
+  says "or other personal data"; AC-016 only covers the author's handle.
+- To check live in T055: `--setting-sources` and `--strict-mcp-config` are honoured by
+  the pinned claude-code-action, and the absolute `Read(//…)` rule lets Claude read
+  the issue file.
 ### Lane 4
+- Added `tests/acceptance/indicators_helpers.py` (shared fake-gh scenarios and table
+  parsers for AC-013…015); imported as `indicators_helpers` because `tests/acceptance/`
+  is not a package.
+- `indicators.yml` runs `python3 scripts/indicators.py` directly (stdlib only, no uv
+  step) with `GH_REPO` set; `indicators.py` imports its sibling `gh_cli` and takes an
+  optional `repo` path alongside the injectable `runner`.
+- `Deploy` splits `releases (ok/failed)` into two separate values (`releases ok` and
+  `releases failed`), and its last drill value reports the latest completed
+  `rollback-drill.yml` run's `conclusion` (`no activity` when none completed).
+- The 7-day window is the 7 UTC days ending on `--end` inclusive
+  (`[end - 6d 00:00Z, end + 1d 00:00Z)`), and the 4–8-week intent-acceptance window is
+  `[end + 1d - 8w, end + 1d - 4w)`.
+- `read_history` walks `git log --first-parent -m --reverse -M --name-status -- intents specs`
+  instead of per-file `git log --follow --diff-filter=A`, so `git mv` renames are followed
+  without `--follow`'s copy detection misattributing distinct intents that share identical text.
+- History semantics: rework counts first-parent (merged) changes; times are merge times.
+- After review: the report covers the previous Sat..Fri week ending the most recent Friday before
+  the run (`--end` defaults to the most recent Friday before the run in UTC), `last drill` is the
+  newest completed `rollback-drill.yml` run by `createdAt` regardless of window, same-week reruns
+  update the open `--label indicators` issue via `gh issue edit` (listing `--label indicators`
+  directly instead of `gh_cli.find_or_open_issue`), deleted loose `intents/*.md` retain their add
+  time, and closing older issues is skipped with `::warning::` when no issue number can be parsed.
+- data-model.md says window_end is the run date; it is the most recent Friday before the run (lane 5 updates data-model.md).
+- Lane 4 lands as three stacked PRs: 4a the `specs/` history rows (Plan, Design) and
+  AC-015; 4b the gh rows (PR, CI, Deploy, Incident); 4c publishing the issue,
+  `indicators.yml`, AC-013 and AC-014. Until 4c every run is a dry run, and the notes
+  above on publishing, the workflow and the gh rows describe 4b and 4c.
 ### Lane 5
 
 ## Complexity Tracking
