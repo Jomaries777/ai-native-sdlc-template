@@ -1,8 +1,5 @@
 # Intent: The template runs the Three-Tool SDD workflow
 
-Source: `intents/Three-Tool SDD Workflow.html` (19 steps, 4 human gates,
-setup S1–S6, parallel mode, small-changes path).
-
 ## Problem
 I (solo developer) start every new project from this template. Spec Kit
 takes an idea through spec.md, plan.md and tasks.md, but two parts of the
@@ -15,29 +12,25 @@ I want one written workflow that every new project follows. Nothing is
 failing today. This adds a capability. It doesn't fix a bug.
 
 ## Outcome
-- Every feature passes four human gates: intent approved, spec accepted,
-  plan + tasks approved, code owner merges.
+- A new feature passes four human gates: intent approved, spec accepted,
+  plan + tasks approved, code owner merges. A small change (spec tweak or
+  bug fix) skips the first three, and still needs review and a code owner.
 - Each tool owns its own steps. Elephant-Goldfish brainstorms the intent,
   reviews the spec and plan with fresh eyes, and reports drift. Spec Kit owns
-  spec.md, plan.md and tasks.md. Superpowers builds with tests first and
-  verifies before the PR. Claude Code and CI guard the merge.
-- Antigravity writes every document. Claude Code writes only code and tests,
-  and checks other agents' work. No lane is verified by the agent that wrote it.
-- Superpowers takes over from tasks.md through a pinned bridge.
-  `/speckit-implement` is removed from the template.
-- Elephant-Goldfish reviews run in Antigravity.
-- The skill names and hooks of Elephant-Goldfish, Superpowers and Spec Kit
-  no longer collide.
-- Intents live in `intent/`, not `intents/`.
-- On a `fix/` branch, tests lock once a commit starting `test: failing repro`
-  lands. Tests committed up to that point can't be edited, and new test files
-  can still be added. This lock replaces `.claude/locked-tests.txt`.
-- REVIEW.md uses three severity levels (critical, major, minor) and allows
-  at most 5 nits per PR.
+  spec.md, plan.md and tasks.md. Superpowers builds with tests first.
+  Claude Code and CI guard the merge.
+- Antigravity writes every document. Claude Code writes code and tests, and
+  edits plan.md or tasks.md only to record a deviation.
+- Nothing merges without a check by a session that didn't write it.
+- When tasks.md is approved, the build starts in one step, and only one
+  path builds it.
+- Once a bug's reproducing test is committed, the fix can't weaken it, and
+  new tests can still be added.
+- Review findings are ranked by severity, with few enough nits to read.
 - Parallel lanes (Claude Code, Antigravity, Junie) and the small-changes path
-  (spec tweak, bug fix) both work end to end.
-- A new project is ready for its first intent in under 30 minutes after
-  "Use this template", with no extra manual setup steps.
+  both work end to end.
+- A new project is ready for its first intent within 30 minutes of
+  "Use this template", counting every manual step.
 - `make test` and `tests/template/` stay green, and every CI check passes on
   the first push of a new project.
 - CLAUDE.md, README and GUIDE-MAP each say who owns which step. No rule is
@@ -47,16 +40,28 @@ failing today. This adds a capability. It doesn't fix a bug.
 - Me, in each new project made from the template.
 - Agents: Claude Code, Antigravity, Junie.
 - Spec Kit (`.specify/`, constitution, templates), `.claude/` (skills, hooks,
-  verifier), `.agent/rules/`, `.agents/skills/`, CLAUDE.md, AGENTS.md,
-  REVIEW.md, `evals/`, `tests/template/` guard tests, README, SETUP.md.
+  verifier, test lock), `.agent/rules/`, `.agents/skills/`, CLAUDE.md,
+  AGENTS.md, REVIEW.md, `evals/`, `tests/template/`, README, SETUP.md.
+- What reads `intents/` today, among others: `specs/001-playbook-gaps` (Done)
+  and its acceptance tests, the `write-intent` skill, `scripts/` (intent_pr,
+  issue_intent, detect, indicators), `intent-to-spec.yml` and
+  `issue-to-intent.yml`, README and the weekend guide.
 
 ## Constraints
 - Solo, weekends only, small PRs (under ~400 lines each).
-- Elephant-Goldfish and Superpowers are third-party, each kept by one
-  maintainer. Their versions, and the bridge's, must be pinned and upgraded
-  on purpose. Upgrades come from each tool's maintainer.
+- Elephant-Goldfish, Superpowers and the bridge are third-party, each kept by
+  one maintainer. Pin their versions and upgrade on purpose. Upgrades come
+  from each tool's maintainer.
 - Public template: nothing installed may reach secrets or run on fork PRs.
 - Changes to `.github/workflows/` and `uv.lock` need my approval.
+- Decided by me (source: `docs/guide/three-tool-sdd-workflow.html`):
+  - Superpowers takes over tasks.md through a pinned bridge, and
+    `/speckit-implement` is removed.
+  - Elephant-Goldfish reviews run in Antigravity.
+  - Intents move from `intents/` to `intent/`.
+  - On `fix/` branches, the Three-Tool test lock (it starts at a
+    `test: failing repro` commit) replaces `.claude/locked-tests.txt`.
+  - REVIEW.md uses critical, major and minor, with at most 5 nits.
 
 ## Out of scope
 - Replacing Spec Kit as the owner of spec, plan and tasks.
@@ -66,6 +71,12 @@ failing today. This adds a capability. It doesn't fix a bug.
 - Any OpenSDLC piece.
 
 ## Open questions
-- Which names and hooks collide, and how is each collision resolved?
+- [auth] Each new agent needs credentials: per-agent GitHub App tokens, a
+  Junie API key, an Antigravity account, and branch protection with
+  code-owner approval. Who holds them, and what can each one reach?
+- How do Superpowers' own check and the verifier subagent split the work?
+- How does everything that reads `intents/` move to `intent/` without
+  breaking `specs/001-playbook-gaps`' Done acceptance criteria?
+- Which skill names and hooks collide, and how is each collision resolved?
 - When a maintainer releases a new version, what makes the template move
   its pin, and who checks it?
