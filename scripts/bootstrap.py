@@ -5,8 +5,9 @@ Run it through `scripts/bootstrap.sh <new-name> [--skip-github] [--dry-run] [--f
 1. Renames the placeholder package `app` to <new-name> (idempotent).
 2. Locks and installs dependencies, installs pre-commit hooks, runs `make test`.
 3. Applies GitHub settings that templates don't copy (idempotent): the
-   `ui-approved` label, the `main` ruleset with required checks, Dependabot
-   alerts, and CodeQL default setup when the repository is public.
+   `ui-approved`, `intent`, `indicators`, `drill` and `monitor` labels, the
+   `main` ruleset with required checks, Dependabot alerts, and CodeQL default setup when the
+   repository is public.
 """
 
 import argparse
@@ -24,7 +25,13 @@ PLACEHOLDER = "app"
 NAME = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 MAX_NAME = 50
 REQUIRED_CHECKS = ["lint", "unit", "acceptance", "security", "ui-review"]
-LABEL = ("ui-approved", "0E8A16", "UI screenshots reviewed against their mocks")
+LABELS = (
+    ("ui-approved", "0E8A16", "UI screenshots reviewed against their mocks"),
+    ("intent", "5319E7", "Turn this issue into an intent PR"),  # spec 001: issue-to-intent.yml
+    ("indicators", "1D76DB", "Weekly SDLC indicators report"),  # spec 001: indicators.yml
+    ("drill", "B60205", "Weekly staging rollback drill failed"),  # spec 001: rollback-drill.yml
+    ("monitor", "FBCA04", "CI pass rate dropped below its baseline"),  # spec 001: monitor.yml
+)
 # GitHub's answer when rulesets aren't available (a private repo on GitHub Free).
 # Users see "GitHub Pro", organizations "GitHub Team".
 NO_RULESETS = "Upgrade to GitHub"
@@ -186,8 +193,6 @@ def apply_github(repo: dict[str, Any], runner: Runner = run, dry_run: bool = Fal
         rulesets = None
     existing = next((r["id"] for r in rulesets or [] if r.get("name") == "main"), None)
     body = json.dumps(ruleset_body())
-    name, color, description = LABEL
-
     steps: list[tuple[str, list[str], str | None]] = [
         (
             f"label {name}",
@@ -205,7 +210,8 @@ def apply_github(repo: dict[str, Any], runner: Runner = run, dry_run: bool = Fal
                 full,
             ],
             None,
-        ),
+        )
+        for name, color, description in LABELS
     ]
     if rulesets is not None:
         steps.append(

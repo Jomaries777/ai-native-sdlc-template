@@ -1,0 +1,31 @@
+name: rollback-drill
+# Weekly rehearsal of the staging rollback path (spec 001-playbook-gaps, US1, play 13).
+# scripts/drill.py starts rollback.yml twice with the target fixed to staging:
+# back to the previous release, then forward again. No inputs, by design.
+on:
+  schedule:
+    - cron: "0 0 * * 6"   # Saturdays 08:00 Asia/Manila
+  workflow_dispatch:
+concurrency:
+  group: rollback-drill
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: write          # start and watch rollback.yml
+  issues: write           # "Drill: staging rollback failed" alert
+jobs:
+  drill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 scripts/drill.py plan
+      - if: steps.plan.outputs.state == 'ready'
+        run: python3 scripts/drill.py run --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
